@@ -9,10 +9,12 @@ import {
   mkdirSync,
   readdirSync,
   readFileSync,
+  renameSync,
   rmSync,
   statSync,
+  writeFileSync,
 } from "node:fs";
-import { basename, join } from "node:path";
+import { basename, join, relative } from "node:path";
 import { sign } from "./sign.ts";
 
 const root = join(import.meta.dirname, "..", "..");
@@ -127,6 +129,74 @@ function kachinaBuilder() {
   );
 }
 
+/// Kachina 2.0.1 runs one compression task per staged path, so files with
+/// identical contents race on the same hashed output and can panic at
+/// gen.rs:242. Keep one copy of each content for the gen pass, then restore
+/// the tree and add the duplicate paths back to the metadata.
+function stashDuplicates(cache) {
+  const files = [];
+  const walk = (dir) => {
+    for (const entry of readdirSync(dir, { withFileTypes: true })) {
+      const path = join(dir, entry.name);
+      if (entry.isDirectory()) walk(path);
+      else if (entry.isFile()) files.push(relative(work, path));
+    }
+  };
+  walk(work);
+  const seen = new Map();
+  const duplicates = [];
+  for (const file of files) {
+    const hash = createHash("sha256")
+      .update(readFileSync(join(work, file)))
+      .digest("hex");
+    const twin = seen.get(hash);
+    if (twin === undefined) seen.set(hash, file);
+    else duplicates.push({ file, twin });
+  }
+  if (duplicates.length === 0) return { duplicates, restore() {} };
+  const stash = join(cache, "dedup");
+  mkdirSync(stash, { recursive: true });
+  const moved = [];
+  for (const [index, duplicate] of duplicates.entries()) {
+    const stored = join(stash, String(index));
+    renameSync(join(work, duplicate.file), stored);
+    moved.push({ ...duplicate, stored });
+  }
+  return {
+    duplicates,
+    restore() {
+      for (const item of moved) {
+        renameSync(item.stored, join(work, item.file));
+      }
+      dropTree(stash);
+    },
+  };
+}
+
+function addDuplicateMetadata(metadataPath, duplicates) {
+  if (duplicates.length === 0) return;
+  const metadata = JSON.parse(readFileSync(metadataPath, "utf8"));
+  const byName = new Map(
+    metadata.hashed.map((entry) => [
+      entry.file_name.replaceAll("\\", "/"),
+      entry,
+    ]),
+  );
+  const normalize = (file) => file.replaceAll("\\", "/");
+  for (const duplicate of duplicates) {
+    const twin = byName.get(normalize(duplicate.twin));
+    if (twin === undefined) {
+      throw new Error(`installer: no metadata for ${duplicate.twin}`);
+    }
+    metadata.hashed.push({
+      file_name: normalize(duplicate.file),
+      size: twin.size,
+      xxh: twin.xxh,
+    });
+  }
+  writeFileSync(metadataPath, JSON.stringify(metadata));
+}
+
 function buildKachina(builder) {
   const config = join(build, "kachina.config.json");
   const settings = JSON.parse(readFileSync(config, "utf8"));
@@ -154,39 +224,42 @@ function buildKachina(builder) {
   log("  hash staged tree");
   const metadata = join(cache, "metadata.json");
   const hashed = join(cache, "hashed");
-  const gen = [
-    "gen",
-    "-j",
-    "8",
-    "-i",
-    work,
-    "-m",
-    metadata,
-    "-o",
-    hashed,
-    "-r",
-    settings.appName,
-    "-t",
-    version,
-    "-u",
-    update,
-  ];
-  // Kachina 2.0.1 spawns one compression task per staged path, so duplicate
-  // contents race on the same hashed output file and occasionally panic at
-  // gen.rs:242. Retrying the pass is enough; genuine failures still throw.
-  for (let round = 1; ; round += 1) {
-    dropTree(hashed);
-    mkdirSync(hashed, { recursive: true });
-    const result = attempt(builder, gen);
-    if (result.status === 0) break;
-    const race = /panicked at builder\\src\\gen\.rs/.test(result.output);
-    if (!race || round >= 3) {
-      throw new Error(
-        `installer: ${basename(builder)} exited ${result.status}\n${result.output.slice(-6000)}`,
-      );
+  const staged = stashDuplicates(cache);
+  try {
+    for (let round = 1; ; round += 1) {
+      dropTree(hashed);
+      mkdirSync(hashed, { recursive: true });
+      const gen = [
+        "gen",
+        "-j",
+        round === 1 ? "8" : "1",
+        "-i",
+        work,
+        "-m",
+        metadata,
+        "-o",
+        hashed,
+        "-r",
+        settings.appName,
+        "-t",
+        version,
+        "-u",
+        update,
+      ];
+      const result = attempt(builder, gen);
+      if (result.status === 0) break;
+      const race = /panicked at builder\\src\\gen\.rs/.test(result.output);
+      if (!race || round >= 2) {
+        throw new Error(
+          `installer: ${basename(builder)} exited ${result.status}\n${result.output.slice(-6000)}`,
+        );
+      }
+      log("  hash staged tree hit a kachina race; retrying serially");
     }
-    log(`  hash staged tree hit a kachina race; retrying (${round})`);
+  } finally {
+    staged.restore();
   }
+  addDuplicateMetadata(metadata, staged.duplicates);
 
   log("  build offline installer");
   const install = join(dist, `MaoTaGT.Install.${version}.exe`);
