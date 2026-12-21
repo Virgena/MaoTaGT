@@ -195,7 +195,7 @@ export function TaskBrowser({
                       </span>
                       {project === "" ? null : <span className="task-row-project">{project}</span>}
                     </span>
-                    {running.includes(task.id) ? <mao-badge tone="accent">{t("running")}</mao-badge> : null}
+                    {running.includes(task.id) ? <mao-badge tone="primary">{t("running")}</mao-badge> : null}
                     {archived.includes(task.id) ? <mao-badge>{t("taskStatusArchived")}</mao-badge> : null}
                     <time className="task-row-time" dateTime={task.updated_at}>
                       {formatTime(task.updated_at)}

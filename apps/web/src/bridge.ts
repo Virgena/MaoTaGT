@@ -417,6 +417,37 @@ export function createBridge(channel: Channel, capabilities: Record<string, unkn
           );
           return reply;
         }
+        case "jobs.list":
+          return await channel.call("jobs", "list", { owner: sessionOf(params) });
+        case "jobs.kill":
+          return await channel.call("jobs", "kill", {
+            id: params.id,
+            owner: sessionOf(params),
+            ...(typeof params.reason === "string" ? { reason: params.reason } : {}),
+          });
+        case "schedules.list":
+          return await channel.call("schedule", "list", {});
+        case "schedules.create":
+          return await channel.call("schedule", "create", {
+            title: params.title,
+            mode: params.mode,
+            prompt: params.prompt,
+            schedule_kind: params.schedule_kind,
+            cron: params.cron,
+            timezone: params.timezone,
+            permission: params.permission,
+            source_session_id: sessionOf(params),
+            source_cwd: cwdOf(params),
+          });
+        case "schedules.update":
+          return await channel.call("schedule", "update", {
+            id: params.id,
+            enabled: params.enabled,
+          });
+        case "schedules.delete":
+          return await channel.call("schedule", "delete", { id: params.id });
+        case "schedules.run":
+          return await channel.call("schedule", "run_now", { id: params.id });
         case "chat.send":
           return await send(params);
         case "chat.context":

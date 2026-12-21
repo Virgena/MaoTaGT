@@ -130,7 +130,7 @@ interface MaoIconAttrs extends MaoBase {
 }
 
 interface MaoBadgeAttrs extends MaoBase {
-  tone?: "neutral" | "accent" | "danger" | "sage" | "blue" | "solid";
+  tone?: Color | "solid";
 }
 
 interface MaoAvatarAttrs extends MaoBase {
@@ -138,7 +138,7 @@ interface MaoAvatarAttrs extends MaoBase {
   src?: string;
   alt?: string;
   size?: "sm" | "md" | "lg";
-  tone?: "sage" | "blue" | "accent";
+  tone?: Color;
 }
 
 interface MaoProgressAttrs extends MaoBase {
@@ -146,14 +146,14 @@ interface MaoProgressAttrs extends MaoBase {
   max?: number | string;
   label?: string;
   "show-value"?: Bool;
-  tone?: "accent" | "sage" | "blue";
+  tone?: Color;
 }
 
 interface MaoMetricAttrs extends MaoBase {
   label?: string;
   value?: string;
   trend?: string;
-  tone?: "sage" | "danger";
+  tone?: "success" | "danger";
 }
 
 interface MaoMiniChartAttrs extends MaoBase {
@@ -161,7 +161,7 @@ interface MaoMiniChartAttrs extends MaoBase {
   active?: number | string;
   label?: string;
   unit?: string;
-  tone?: "sage" | "blue" | "accent";
+  tone?: Color;
 }
 
 interface MaoDividerAttrs extends MaoBase {
@@ -203,8 +203,21 @@ interface MaoScrollShadowAttrs extends MaoBase {
 }
 
 interface MaoNoticeAttrs extends MaoBase {
-  tone?: "info" | "sage" | "blue" | "accent" | "danger";
+  tone?: Color;
   title?: string;
+}
+
+interface MaoEmptyAttrs extends MaoBase {
+  icon?: string;
+  title?: string;
+  description?: string;
+}
+
+interface MaoSkeletonAttrs extends MaoBase {
+  lines?: number | string;
+  avatar?: Bool;
+  block?: Bool;
+  animated?: Bool;
 }
 
 interface MaoDialogAttrs extends MaoBase {
@@ -242,6 +255,8 @@ declare module "react" {
       "mao-header": MaoHeaderAttrs;
       "mao-scroll-shadow": MaoScrollShadowAttrs;
       "mao-notice": MaoNoticeAttrs;
+      "mao-empty": MaoEmptyAttrs;
+      "mao-skeleton": MaoSkeletonAttrs;
       "mao-dialog": MaoDialogAttrs;
     }
   }

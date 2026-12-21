@@ -54,7 +54,7 @@ function SessionRow({
         <mao-icon name="message-square" size={14} className="side-session-icon" />
         <span className="side-name">{session.title === "" ? t("newChat") : session.title}</span>
       </button>
-      {running ? <mao-badge tone="accent">{t("running")}</mao-badge> : null}
+      {running ? <mao-badge tone="primary">{t("running")}</mao-badge> : null}
       <span className="side-acts">
         <Popover
           className="side-more"

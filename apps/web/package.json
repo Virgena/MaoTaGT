@@ -20,7 +20,7 @@
     "@maota/plugin-kit": "workspace:*",
     "dompurify": "^3",
     "marked": "^16",
-    "maotaui": "0.3.0",
+    "maotaui": "0.4.0",
     "react": "^19",
     "react-dom": "^19"
   },
