@@ -1,23 +1,20 @@
-name: release
+name: publish
 
 on:
   workflow_dispatch:
     inputs:
       version:
-        description: "Version to release (e.g. 0.1.0)"
+        description: "Version to build (e.g. 0.1.0)"
         required: true
         type: string
       mode:
-        description: "current: version must match package.json, tag current commit; override: use version only for this build without committing"
+        description: "current: version must match package.json; override: use version only for this build without committing"
         required: true
         type: choice
         default: current
         options:
           - current
           - override
-  push:
-    tags:
-      - "v*"
 
 permissions:
   contents: write
@@ -27,54 +24,7 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  tag:
-    name: check version, tag
-    if: github.event_name == 'workflow_dispatch'
-    runs-on: ubuntu-latest
-    outputs:
-      tag: ${{ steps.release.outputs.tag }}
-    steps:
-      - uses: actions/checkout@v7
-      - name: Show the dispatch inputs
-        env:
-          RELEASE_VERSION: ${{ inputs.version }}
-          RELEASE_MODE: ${{ inputs.mode }}
-        run: echo "version=${RELEASE_VERSION} mode=${RELEASE_MODE}"
-      - name: Check version and tag the current commit
-        id: release
-        env:
-          RELEASE_VERSION: ${{ inputs.version }}
-          RELEASE_MODE: ${{ inputs.mode }}
-        shell: bash
-        run: |
-          set -euo pipefail
-          version="${RELEASE_VERSION}"
-          mode="${RELEASE_MODE}"
-          if [[ ! "${version}" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$ ]]; then
-            echo "::error::version ${version} is not a semver version (for example 0.1.0)"
-            exit 1
-          fi
-          current="$(node -p "require('./package.json').version")"
-          if [ "${mode}" = "current" ] && [ "${version}" != "${current}" ]; then
-            echo "::error::mode=current requires version ${version} to match package.json ${current}; bump package.json before releasing, or use mode=override"
-            exit 1
-          fi
-          tag="v${version}"
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          # A failed run leaves its tag behind. Moving the tag is how a re-run
-          # picks up the fix instead of rejecting the version outright.
-          if git rev-parse -q --verify "refs/tags/${tag}" > /dev/null; then
-            old="$(git rev-list -n 1 "refs/tags/${tag}")"
-            echo "::notice::${tag} pointed at ${old}; moving it to $(git rev-parse HEAD)"
-          fi
-          git tag -f "${tag}"
-          git push --force origin "refs/tags/${tag}"
-          echo "tag=${tag}" >> "${GITHUB_OUTPUT}"
-
   windows:
-    needs: tag
-    if: ${{ !cancelled() && (needs.tag.result == 'success' || (github.event_name == 'push' && needs.tag.result == 'skipped')) }}
     runs-on: windows-latest
     defaults:
       run:
@@ -87,7 +37,6 @@ jobs:
     steps:
       - uses: actions/checkout@v7
         with:
-          ref: ${{ needs.tag.outputs.tag || github.ref }}
           path: MaoTa
       - uses: actions/checkout@v7
         with:
@@ -110,33 +59,53 @@ jobs:
         run: echo "C:\msys64\mingw64\bin" >> $env:GITHUB_PATH
       - run: pnpm install --frozen-lockfile
       - run: pnpm -C apps/web install --frozen-lockfile
-      - name: Apply release version in workspace only
-        if: github.event_name == 'workflow_dispatch' && inputs.mode == 'override'
+
+      - name: Check version
         env:
-          RELEASE_VERSION: ${{ inputs.version }}
-        run: node scripts/release/bump.ts "$env:RELEASE_VERSION" --no-commit
+          BUILD_VERSION: ${{ inputs.version }}
+          BUILD_MODE: ${{ inputs.mode }}
+        run: |
+          $version = $env:BUILD_VERSION
+          if ($version -notmatch '^\d+\.\d+\.\d+(-[0-9A-Za-z.-]+)?$') {
+            throw "version $version is not semver (for example 0.1.0)"
+          }
+          $pkg = (Get-Content package.json -Raw | ConvertFrom-Json).version
+          if ($env:BUILD_MODE -eq 'current' -and $version -ne $pkg) {
+            throw "mode=current requires version $version to match package.json $pkg"
+          }
+
+      - name: Apply release version in workspace only
+        if: inputs.mode == 'override'
+        env:
+          BUILD_VERSION: ${{ inputs.version }}
+        run: node scripts/release/bump.ts "$env:BUILD_VERSION" --no-commit
+
       - run: pnpm build
       - run: pnpm web:build
-
-      - name: Check tag matches package version
-        if: github.event_name == 'workflow_dispatch' || startsWith(github.ref, 'refs/tags/v')
-        env:
-          TAG: ${{ needs.tag.outputs.tag || github.ref_name }}
-        run: |
-          $tag = $env:TAG -replace '^v', ''
-          $pkg = (Get-Content package.json -Raw | ConvertFrom-Json).version
-          if ($tag -ne $pkg) { throw "tag v$tag does not match package.json $pkg" }
 
       - name: Stage and package
         run: pnpm desktop:pack:all
 
-      # Asset names are part of the contract: the versioned installer is
-      # resolved from the latest release tag by kachina's GitHub source
-      # (releases/download/v${version}/MaoTaGT.Install.${version}.exe).
+      - name: Create and push tag
+        env:
+          BUILD_VERSION: ${{ inputs.version }}
+        run: |
+          $tag = "v$env:BUILD_VERSION"
+          git ls-remote --exit-code --tags origin "refs/tags/$tag" *> $null
+          if ($LASTEXITCODE -eq 0) {
+            throw "tag $tag already exists"
+          }
+          if ($LASTEXITCODE -ne 2) {
+            throw "git ls-remote failed with exit code $LASTEXITCODE"
+          }
+          git tag $tag
+          if ($LASTEXITCODE -ne 0) { throw "git tag failed" }
+          git push origin "refs/tags/$tag"
+          if ($LASTEXITCODE -ne 0) { throw "git push tag failed" }
+
       - uses: softprops/action-gh-release@v3
-        if: github.event_name == 'workflow_dispatch' || startsWith(github.ref, 'refs/tags/v')
         with:
-          tag_name: ${{ needs.tag.outputs.tag || github.ref_name }}
+          tag_name: v${{ inputs.version }}
           files: |
             MaoTa/dist/desktop/*.7z
             MaoTa/dist/desktop/installer/MaoTaGT.Install.*.exe
