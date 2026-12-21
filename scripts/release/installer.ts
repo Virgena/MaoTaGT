@@ -154,7 +154,7 @@ function buildKachina(builder) {
   log("  hash staged tree");
   const metadata = join(cache, "metadata.json");
   const hashed = join(cache, "hashed");
-  run(builder, [
+  const gen = [
     "gen",
     "-j",
     "8",
@@ -170,7 +170,23 @@ function buildKachina(builder) {
     version,
     "-u",
     update,
-  ]);
+  ];
+  // Kachina 2.0.1 spawns one compression task per staged path, so duplicate
+  // contents race on the same hashed output file and occasionally panic at
+  // gen.rs:242. Retrying the pass is enough; genuine failures still throw.
+  for (let round = 1; ; round += 1) {
+    dropTree(hashed);
+    mkdirSync(hashed, { recursive: true });
+    const result = attempt(builder, gen);
+    if (result.status === 0) break;
+    const race = /panicked at builder\\src\\gen\.rs/.test(result.output);
+    if (!race || round >= 3) {
+      throw new Error(
+        `installer: ${basename(builder)} exited ${result.status}\n${result.output.slice(-6000)}`,
+      );
+    }
+    log(`  hash staged tree hit a kachina race; retrying (${round})`);
+  }
 
   log("  build offline installer");
   const install = join(dist, `MaoTaGT.Install.${version}.exe`);
