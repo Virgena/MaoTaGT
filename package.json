@@ -87,7 +87,7 @@
     "@maota/plugin-kit": "workspace:*",
     "@maota/runtime": "workspace:*",
     "@types/node": "^22.20.2",
-    "@virgena/blmoadll": "^0.1.0",
+    "@virgena/blmoadll": "^0.2.0-dev.1",
     "tsdown": "^0.23.0"
   },
   "version": "0.1.0",

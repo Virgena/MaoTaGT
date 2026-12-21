@@ -4,9 +4,6 @@ settings:
   autoInstallPeers: true
   excludeLinksFromLockfile: false
 
-overrides:
-  '@virgena/blmoadll': link:../blmoadll
-
 importers:
 
   .:
@@ -31,8 +28,8 @@ importers:
         specifier: ^22.20.2
         version: 22.20.2
       '@virgena/blmoadll':
-        specifier: link:../blmoadll
-        version: link:../blmoadll
+        specifier: ^0.2.0-dev.1
+        version: 0.2.0-dev.1
       tsdown:
         specifier: ^0.23.0
         version: 0.23.0(typescript@7.0.2)
@@ -147,8 +144,8 @@ importers:
         specifier: ^19
         version: 19.3.0(@types/react@19.3.0)
       '@virgena/blmoadll':
-        specifier: link:../../../blmoadll
-        version: link:../../../blmoadll
+        specifier: ^0.2.0-dev.1
+        version: 0.2.0-dev.1
       '@vitejs/plugin-react':
         specifier: ^5
         version: 5.2.0(vite@7.3.6(@types/node@22.20.2)(jiti@2.7.0)(lightningcss@1.33.0)(yaml@2.9.1))
@@ -226,8 +223,8 @@ importers:
         specifier: workspace:*
         version: link:../../plugin-kit
       '@virgena/blmoadll':
-        specifier: link:../../../../blmoadll
-        version: link:../../../../blmoadll
+        specifier: ^0.2.0-dev.1
+        version: 0.2.0-dev.1
       semver:
         specifier: ^7.7.3
         version: 7.8.5
@@ -257,8 +254,8 @@ importers:
   packages/boot/host:
     devDependencies:
       '@virgena/blmoadll':
-        specifier: link:../../../../blmoadll
-        version: link:../../../../blmoadll
+        specifier: ^0.2.0-dev.1
+        version: 0.2.0-dev.1
 
   packages/boot/plugin-host:
     dependencies:
@@ -1763,6 +1760,17 @@ packages:
 
   '@ungap/structured-clone@1.4.0':
     resolution: {integrity: sha512-1mEZtMKPM09vDmQt5y7YvmN2+DFTP7Tg0EWXdic8/C6VRnpb33e4ghisCIE3WZjsE2N8mf+QV1Zqh7ZFYLWInQ==}
+
+  '@virgena/blmoadll-win32-x64@0.2.0-dev.1':
+    resolution: {integrity: sha512-14LAPXuNF/7sJEi8VYPCnfRjtq9AadUWP4GomZXpCR8wER86EZiD4L1A7VeKOdaj4KY7VvOkuIBatpRWe+hFRQ==}
+    cpu: [x64]
+    os: [win32]
+
+  '@virgena/blmoadll@0.2.0-dev.1':
+    resolution: {integrity: sha512-T+zf3Xs5gmQI1jeQfpmSyhGAHbxTxteq/dTiHzmOhlkXJKv2/oTxX6bQLU+lu/bS0r9KwZjufUcQGuKx2nEYJQ==}
+    cpu: [x64]
+    os: [win32]
+    hasBin: true
 
   '@vitejs/plugin-react@5.2.0':
     resolution: {integrity: sha512-YmKkfhOAi3wsB1PhJq5Scj3GXMn3WvtQ/JC0xoopuHoXSdmtdStOpFrYaT1kie2YgFBcIe64ROzMYRjCrYOdYw==}
@@ -4045,6 +4053,13 @@ snapshots:
     optional: true
 
   '@ungap/structured-clone@1.4.0': {}
+
+  '@virgena/blmoadll-win32-x64@0.2.0-dev.1':
+    optional: true
+
+  '@virgena/blmoadll@0.2.0-dev.1':
+    optionalDependencies:
+      '@virgena/blmoadll-win32-x64': 0.2.0-dev.1
 
   '@vitejs/plugin-react@5.2.0(vite@7.3.6(@types/node@22.20.2)(jiti@2.7.0)(lightningcss@1.33.0)(yaml@2.9.1))':
     dependencies:

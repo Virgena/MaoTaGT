@@ -25,10 +25,6 @@ jobs:
         with:
           repository: ${{ github.repository_owner }}/MaoTaUI
           path: MaoTaUI
-      - uses: actions/checkout@v7
-        with:
-          repository: ${{ github.repository_owner }}/blmoadll
-          path: blmoadll
       - uses: pnpm/action-setup@v6
         with:
           version: 11
@@ -46,6 +42,7 @@ jobs:
         run: echo "C:\msys64\mingw64\bin" >> $env:GITHUB_PATH
       - run: pnpm install --frozen-lockfile
       - run: pnpm -C apps/web install --frozen-lockfile
+      - run: pnpm build
       - run: pnpm web:build
 
       - name: Import signing certificate

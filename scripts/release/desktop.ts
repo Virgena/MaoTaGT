@@ -11,11 +11,12 @@ import {
   mkdirSync,
   readdirSync,
   readFileSync,
+  realpathSync,
   rmSync,
   statSync,
   writeFileSync,
 } from "node:fs";
-import { basename, dirname, join, relative } from "node:path";
+import { basename, dirname, join, relative, resolve } from "node:path";
 import { sign } from "./sign.ts";
 
 const root = join(import.meta.dirname, "..", "..");
@@ -231,6 +232,15 @@ function linkThirdParty(workspace) {
 
 function installKernel() {
   const blmoadllRoot = process.env.BLMOADLL_ROOT ?? join(parent, "blmoadll");
+  const platformBinary = (() => {
+    try {
+      const require = createRequire(resolve(realpathSync(blmoadllRoot), "package.json"));
+      const manifest = require.resolve("@virgena/blmoadll-win32-x64/package.json");
+      return join(dirname(manifest), "bin", "blmoadll.exe");
+    } catch {
+      return undefined;
+    }
+  })();
   const binary =
     process.env.BLMOADLL_BIN ??
     [
@@ -238,7 +248,8 @@ function installKernel() {
       join(blmoadllRoot, "target", "release", "blmoadll.exe"),
       join(blmoadllRoot, "target", "debug", "blmoadll.exe"),
       join(root, "node_modules", "@virgena", "blmoadll", "bin", "blmoadll.exe"),
-    ].find((path) => existsSync(path));
+      platformBinary,
+    ].find((path) => path !== undefined && existsSync(path));
   if (binary === undefined)
     throw new Error(
       "desktop: no blmoadll.exe (set BLMOADLL_BIN or build the kernel)",
