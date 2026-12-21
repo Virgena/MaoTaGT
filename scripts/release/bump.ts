@@ -32,12 +32,13 @@ function nextVersion(current: string, request: string): string {
   if (request === "major") return `${major + 1}.0.0`;
   if (request === "minor") return `${major}.${minor + 1}.0`;
   if (request === "patch") return `${major}.${minor}.${patch + 1}`;
-  throw new Error("usage: node scripts/release/bump.ts <major|minor|patch|x.y.z> [--dry-run]");
+  throw new Error("usage: node scripts/release/bump.ts <major|minor|patch|x.y.z> [--dry-run] [--no-commit]");
 }
 
 const request = process.argv[2];
-if (request === undefined) throw new Error("usage: node scripts/release/bump.ts <major|minor|patch|x.y.z> [--dry-run]");
+if (request === undefined) throw new Error("usage: node scripts/release/bump.ts <major|minor|patch|x.y.z> [--dry-run] [--no-commit]");
 const dryRun = process.argv.includes("--dry-run");
+const noCommit = process.argv.includes("--no-commit");
 const rootPath = join(root, "package.json");
 const rootManifest = JSON.parse(readFileSync(rootPath, "utf8")) as { version?: string };
 const version = nextVersion(rootManifest.version ?? "0.0.0", request);
@@ -53,6 +54,7 @@ for (const path of paths) {
 }
 const install = spawnSync(process.platform === "win32" ? "pnpm.cmd" : "pnpm", ["install", "--lockfile-only"], { cwd: root, stdio: "inherit", shell: process.platform === "win32" });
 if ((install.status ?? 1) !== 0) process.exit(install.status ?? 1);
+if (noCommit) process.exit(0);
 const staged = ["package.json", "pnpm-lock.yaml", ...paths.slice(1).map((path) => relative(root, path))];
 spawnSync("git", ["add", ...staged], { cwd: root, stdio: "inherit", shell: process.platform === "win32" });
 const commit = spawnSync("git", ["commit", "-m", `release(maota): ${version}`], { cwd: root, stdio: "inherit", shell: process.platform === "win32" });

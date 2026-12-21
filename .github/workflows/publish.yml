@@ -2,12 +2,79 @@ name: release
 
 on:
   workflow_dispatch:
+    inputs:
+      version:
+        description: "Version to release (e.g. 0.1.0)"
+        required: true
+        type: string
+      mode:
+        description: "current: version must match package.json, tag current commit; override: use version only for this build without committing"
+        required: true
+        type: choice
+        default: current
+        options:
+          - current
+          - override
   push:
     tags:
       - "v*"
 
+permissions:
+  contents: write
+
+concurrency:
+  group: publish
+  cancel-in-progress: false
+
 jobs:
+  tag:
+    name: check version, tag
+    if: github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    outputs:
+      tag: ${{ steps.release.outputs.tag }}
+    steps:
+      - uses: actions/checkout@v7
+      - name: Show the dispatch inputs
+        env:
+          RELEASE_VERSION: ${{ inputs.version }}
+          RELEASE_MODE: ${{ inputs.mode }}
+        run: echo "version=${RELEASE_VERSION} mode=${RELEASE_MODE}"
+      - name: Check version and tag the current commit
+        id: release
+        env:
+          RELEASE_VERSION: ${{ inputs.version }}
+          RELEASE_MODE: ${{ inputs.mode }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          version="${RELEASE_VERSION}"
+          mode="${RELEASE_MODE}"
+          if [[ ! "${version}" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$ ]]; then
+            echo "::error::version ${version} is not a semver version (for example 0.1.0)"
+            exit 1
+          fi
+          current="$(node -p "require('./package.json').version")"
+          if [ "${mode}" = "current" ] && [ "${version}" != "${current}" ]; then
+            echo "::error::mode=current requires version ${version} to match package.json ${current}; bump package.json before releasing, or use mode=override"
+            exit 1
+          fi
+          tag="v${version}"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          # A failed run leaves its tag behind. Moving the tag is how a re-run
+          # picks up the fix instead of rejecting the version outright.
+          if git rev-parse -q --verify "refs/tags/${tag}" > /dev/null; then
+            old="$(git rev-list -n 1 "refs/tags/${tag}")"
+            echo "::notice::${tag} pointed at ${old}; moving it to $(git rev-parse HEAD)"
+          fi
+          git tag -f "${tag}"
+          git push --force origin "refs/tags/${tag}"
+          echo "tag=${tag}" >> "${GITHUB_OUTPUT}"
+
   windows:
+    needs: tag
+    if: ${{ !cancelled() && (needs.tag.result == 'success' || (github.event_name == 'push' && needs.tag.result == 'skipped')) }}
     runs-on: windows-latest
     defaults:
       run:
@@ -20,6 +87,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7
         with:
+          ref: ${{ needs.tag.outputs.tag || github.ref }}
           path: MaoTa
       - uses: actions/checkout@v7
         with:
@@ -42,23 +110,20 @@ jobs:
         run: echo "C:\msys64\mingw64\bin" >> $env:GITHUB_PATH
       - run: pnpm install --frozen-lockfile
       - run: pnpm -C apps/web install --frozen-lockfile
+      - name: Apply release version in workspace only
+        if: github.event_name == 'workflow_dispatch' && inputs.mode == 'override'
+        env:
+          RELEASE_VERSION: ${{ inputs.version }}
+        run: node scripts/release/bump.ts "$env:RELEASE_VERSION" --no-commit
       - run: pnpm build
       - run: pnpm web:build
 
-      - name: Import signing certificate
-        if: env.SIGN_CERT != ''
-        env:
-          SIGN_CERT: ${{ secrets.MAOTA_SIGN_CERT_BASE64 }}
-        run: |
-          $pfx = Join-Path $env:RUNNER_TEMP "maota.pfx"
-          [IO.File]::WriteAllBytes($pfx, [Convert]::FromBase64String($env:SIGN_CERT))
-          "MAOTA_SIGN_CERT=$pfx" >> $env:GITHUB_ENV
-          "MAOTA_SIGN_PASSWORD=${{ secrets.MAOTA_SIGN_PASSWORD }}" >> $env:GITHUB_ENV
-
       - name: Check tag matches package version
-        if: startsWith(github.ref, 'refs/tags/v')
+        if: github.event_name == 'workflow_dispatch' || startsWith(github.ref, 'refs/tags/v')
+        env:
+          TAG: ${{ needs.tag.outputs.tag || github.ref_name }}
         run: |
-          $tag = $env:GITHUB_REF_NAME -replace '^v', ''
+          $tag = $env:TAG -replace '^v', ''
           $pkg = (Get-Content package.json -Raw | ConvertFrom-Json).version
           if ($tag -ne $pkg) { throw "tag v$tag does not match package.json $pkg" }
 
@@ -77,8 +142,9 @@ jobs:
       # resolved from the latest release tag by kachina's GitHub source
       # (releases/download/v${version}/MaoTaGT.Install.${version}.exe).
       - uses: softprops/action-gh-release@v3
-        if: startsWith(github.ref, 'refs/tags/v')
+        if: github.event_name == 'workflow_dispatch' || startsWith(github.ref, 'refs/tags/v')
         with:
+          tag_name: ${{ needs.tag.outputs.tag || github.ref_name }}
           files: |
             MaoTa/dist/desktop/*.7z
             MaoTa/dist/desktop/installer/MaoTaGT.Install.*.exe
