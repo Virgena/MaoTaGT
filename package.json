@@ -68,12 +68,15 @@
     "tool-cron:smoke": "node packages/schedule/tool-cron/tests/tool-cron.smoke.ts",
     "cron:smoke": "node scripts/tests/cron.smoke.ts",
     "background:smoke": "node scripts/tests/background.smoke.ts",
+    "tasks:smoke": "node scripts/tests/tasks.smoke.ts",
     "web": "node apps/cli/src/index.ts serve",
     "web:build": "pnpm -C apps/web build",
     "web:smoke": "node apps/web/tests/web.smoke.ts",
     "release:bump": "node scripts/release/bump.ts",
     "pack:all": "pnpm build && pnpm web:build && node scripts/release/pack.ts",
-    "desktop:pack": "node scripts/release/desktop.ts"
+    "desktop:pack": "node scripts/release/desktop.ts",
+    "desktop:installer": "node scripts/release/installer.ts",
+    "desktop:pack:all": "pnpm desktop:pack && pnpm desktop:installer"
   },
   "dependencies": {
     "typescript": "^7.0.2"

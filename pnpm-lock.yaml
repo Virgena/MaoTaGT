@@ -122,8 +122,8 @@ importers:
         specifier: ^3
         version: 3.4.15
       maotaui:
-        specifier: 0.3.0
-        version: 0.3.0
+        specifier: 0.4.0
+        version: 0.4.0
       marked:
         specifier: ^16
         version: 16.0.0
@@ -2492,8 +2492,8 @@ packages:
   magic-string@1.4.5:
     resolution: {integrity: sha512-oLLC2+YvQUfAa+vxoufE/yc1icb87M9iXIRqAoR/2EhE/8cb3SF/+Gi0c2By1B+5Vz2e2vQtUvHiu1+63Znh+w==}
 
-  maotaui@0.3.0:
-    resolution: {integrity: sha512-2hi+UoBpW+O7rn3hpxRnaLjAM5Ug0q1gWY2qy4YC7zm7VdBDzRYv5zeXg3b0Qzf9GG+P4ibWEHPDwE3kvDITWQ==}
+  maotaui@0.4.0:
+    resolution: {integrity: sha512-v1J4nn7+pZWhLuhTPLnA9lg2W8wdDSWyPdoYlL3v8cHBueysB3j+HMqYcRK2TR2XgEplrwaEWDEmtISnhejJYw==}
 
   markdown-extensions@2.0.0:
     resolution: {integrity: sha512-o5vL7aDWatOTX8LzaS1WMoaoxIiLRQJuIKKe2wAw6IeULDHaqbiqiggmx+pKvZDb1Sj+pE46Sn1T7lCqfFtg1Q==}
@@ -4617,7 +4617,7 @@ snapshots:
     dependencies:
       '@jridgewell/sourcemap-codec': 1.6.0
 
-  maotaui@0.3.0: {}
+  maotaui@0.4.0: {}
 
   markdown-extensions@2.0.0: {}
 
@@ -5626,7 +5626,7 @@ snapshots:
       esbuild: 0.28.2
       fdir: 6.5.0(picomatch@4.0.7)
       picomatch: 4.0.7
-      postcss: 8.5.28
+      postcss: 8.5.33
       rollup: 4.63.4
       tinyglobby: 0.2.17
     optionalDependencies:
@@ -5641,7 +5641,7 @@ snapshots:
       esbuild: 0.28.2
       fdir: 6.5.0(picomatch@4.0.7)
       picomatch: 4.0.7
-      postcss: 8.5.28
+      postcss: 8.5.33
       rollup: 4.63.4
       tinyglobby: 0.2.17
     optionalDependencies:

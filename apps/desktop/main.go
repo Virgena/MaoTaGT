@@ -27,6 +27,8 @@ type App struct {
 	ctx      context.Context
 	launcher *launcher
 	domReady chan struct{}
+	logger   *log.Logger
+	tray     *tray
 }
 
 func (a *App) startup(ctx context.Context) {
@@ -35,6 +37,8 @@ func (a *App) startup(ctx context.Context) {
 		a.launcher.ctx = ctx
 		go a.launcher.run()
 	}
+	a.tray = newTray(a.reveal, a.quit, a.logger)
+	a.tray.start()
 	go func() {
 		time.Sleep(150 * time.Millisecond)
 		a.reveal()
@@ -65,7 +69,16 @@ func (a *App) reveal() {
 	})
 }
 
+func (a *App) quit() {
+	if a.ctx != nil {
+		runtime.Quit(a.ctx)
+	}
+}
+
 func (a *App) shutdown(ctx context.Context) {
+	if a.tray != nil {
+		a.tray.stop()
+	}
 	if a.launcher != nil {
 		a.launcher.stop()
 	}
@@ -113,7 +126,7 @@ func main() {
 		logger.Fatal(err)
 	}
 
-	app := &App{domReady: make(chan struct{})}
+	app := &App{domReady: make(chan struct{}), logger: logger}
 	app.launcher = newLauncher(context.Background(), dir, home, node, logPath, logger)
 
 	err = wails.Run(&options.App{
@@ -125,9 +138,10 @@ func main() {
 		AssetServer: &assetserver.Options{
 			Assets: assets,
 		},
-		OnStartup:  app.startup,
-		OnDomReady: app.ready,
-		OnShutdown: app.shutdown,
+		OnStartup:         app.startup,
+		OnDomReady:        app.ready,
+		OnShutdown:        app.shutdown,
+		HideWindowOnClose: true,
 		SingleInstanceLock: &options.SingleInstanceLock{
 			UniqueId: "maota-desktop-single-instance",
 			OnSecondInstanceLaunch: func(options.SecondInstanceData) {

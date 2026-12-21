@@ -1,0 +1,83 @@
+name: release
+
+on:
+  workflow_dispatch:
+  push:
+    tags:
+      - "v*"
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    defaults:
+      run:
+        working-directory: MaoTa
+    env:
+      # The kernel ships inside @virgena/blmoadll; point the stager at the copy
+      # pnpm installed instead of a sibling checkout.
+      BLMOADLL_ROOT: node_modules/@virgena/blmoadll
+      CGO_ENABLED: "1"
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: MaoTa
+      - uses: actions/checkout@v4
+        with:
+          repository: ${{ github.repository_owner }}/MaoTaUI
+          path: MaoTaUI
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 11
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+          cache-dependency-path: MaoTa/pnpm-lock.yaml
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: MaoTa/apps/desktop/go.mod
+          cache-dependency-path: MaoTa/apps/desktop/go.sum
+      # Wails links through cgo; the runner already ships an MSYS2 mingw64 gcc.
+      - name: Add mingw64 to PATH
+        run: echo "C:\msys64\mingw64\bin" >> $env:GITHUB_PATH
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm -C apps/web install --frozen-lockfile
+      - run: pnpm web:build
+
+      - name: Import signing certificate
+        if: env.SIGN_CERT != ''
+        env:
+          SIGN_CERT: ${{ secrets.MAOTA_SIGN_CERT_BASE64 }}
+        run: |
+          $pfx = Join-Path $env:RUNNER_TEMP "maota.pfx"
+          [IO.File]::WriteAllBytes($pfx, [Convert]::FromBase64String($env:SIGN_CERT))
+          "MAOTA_SIGN_CERT=$pfx" >> $env:GITHUB_ENV
+          "MAOTA_SIGN_PASSWORD=${{ secrets.MAOTA_SIGN_PASSWORD }}" >> $env:GITHUB_ENV
+
+      - name: Check tag matches package version
+        if: startsWith(github.ref, 'refs/tags/v')
+        run: |
+          $tag = $env:GITHUB_REF_NAME -replace '^v', ''
+          $pkg = (Get-Content package.json -Raw | ConvertFrom-Json).version
+          if ($tag -ne $pkg) { throw "tag v$tag does not match package.json $pkg" }
+
+      - name: Stage and package
+        run: pnpm desktop:pack:all
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: MaoTaGT-${{ github.run_number }}
+          path: |
+            MaoTa/dist/desktop/*.7z
+            MaoTa/dist/desktop/installer/*.exe
+          if-no-files-found: error
+
+      # Asset names are part of the contract: the versioned installer is
+      # resolved from the latest release tag by kachina's GitHub source
+      # (releases/download/v${version}/MaoTaGT.Install.${version}.exe).
+      - uses: softprops/action-gh-release@v2
+        if: startsWith(github.ref, 'refs/tags/v')
+        with:
+          files: |
+            MaoTa/dist/desktop/*.7z
+            MaoTa/dist/desktop/installer/MaoTaGT.Install.*.exe

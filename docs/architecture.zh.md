@@ -60,18 +60,6 @@ MaoTa 是一个插件式 agent 框架：Rust 内核把每个插件当自己的�
 - 宿主崩溃会让全部 hosted 插件同时降级，随后自动重启；被点名两次的插件只在本次运行的内存里被隔离。页面把这一切折成一条状态，用户唯一的恢复手段就是重启应用。
 - hosted 插件与兄弟插件共享一个线程，也从不拥有终端；同步死循环靠杀掉宿主来终止，而不是被抢占。
 
-## 扩展宿主的代价
-
-在同一台 Windows 机器上，serve profile，冷启动 5 次取中位数：
-
-| 指标 | 一插件一进程 | 一个扩展宿主 |
-|---|---|---|
-| 从拉起到能力表 | 1648 ms | 645 ms |
-| 稳态进程数 | 33（31 个插件、内核、控制台宿主） | 3（宿主、内核、控制台宿主） |
-| 内核进程树 RSS | 1535 MiB | 89 MiB |
-
-`scripts/tests/boot-cost.ts` 能在任何机器上重算这两列（`pnpm boot:cost`），所以上面的数字是实测而不是记忆。这张表说不出来的是失败时的表现：单插件死只降级它自己，宿主死会带走全部 hosted 插件并自动重启，而页面仍然只有一行，因为用户能做的事只有一件。
-
 ## 相关文档
 
 - [boot 包组](../packages/boot/README.zh.md)
@@ -89,4 +77,5 @@ MaoTa 是一个插件式 agent 框架：Rust 内核把每个插件当自己的�
 - [后台任务](user/background-tasks.zh.md)
 - [计划任务](user/scheduled-tasks.zh.md)
 - [maota CLI](../apps/cli/README.zh.md)
+- [在 Windows 上安装](user/install.zh.md)
 - [防御性模式](defensive-patterns.zh.md)

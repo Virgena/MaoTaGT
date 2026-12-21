@@ -3,48 +3,183 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="color-scheme" content="dark" />
     <title>MaoTa</title>
     <style>
-      :root { color-scheme: light; }
-      html, body { height: 100%; margin: 0; background: #f5f6f8; overflow: hidden; }
+      :root {
+        color-scheme: dark;
+
+        /* MaoTaUI dark theme tokens (colors.generated.css / styles.css). */
+        --mt-bg: #060709;
+        --mt-surface-1: #101214;
+        --mt-surface-2: #1c2023;
+        --mt-border: #3e4349;
+        --mt-text: #f0f2f4;
+        --mt-text-muted: #a4a8ad;
+        --mt-text-faint: #7d8184;
+        --mt-primary: #1570d1;
+        --mt-shadow-overlay: 0 20px 56px rgb(0 0 0 / 0.4);
+
+        --mt-font:
+          "Noto Sans SC", "Microsoft YaHei UI", "Segoe UI", ui-sans-serif,
+          system-ui, sans-serif;
+        --mt-mono: ui-monospace, "Cascadia Mono", Consolas, monospace;
+        --mt-fs-xs: 12px;
+        --mt-fs-sm: 13px;
+        --mt-fs-md: 14px;
+        --mt-fs-lg: 16px;
+        --mt-radius-sm: 9px;
+        --mt-radius: 12px;
+        --mt-ease: cubic-bezier(0.2, 0.7, 0.2, 1);
+      }
+
+      * {
+        box-sizing: border-box;
+      }
+
+      html,
       body {
-        font: 14px/1.7 ui-sans-serif, system-ui, "Segoe UI", "Microsoft YaHei", sans-serif;
-        color: #4a5568;
+        height: 100%;
+        margin: 0;
+        overflow: hidden;
+        background: var(--mt-bg);
+        color: var(--mt-text);
       }
-      #frame { position: fixed; inset: 0; width: 100%; height: 100%; border: 0; display: block; visibility: hidden; background: #f5f6f8; }
+
+      body {
+        font-family: var(--mt-font);
+        font-size: var(--mt-fs-md);
+        line-height: 1.6;
+      }
+
+      #frame {
+        position: fixed;
+        inset: 0;
+        display: block;
+        width: 100%;
+        height: 100%;
+        border: 0;
+        visibility: hidden;
+        background: var(--mt-bg);
+      }
+
       #splash {
-        position: fixed; inset: 0; display: flex; align-items: center; justify-content: center;
+        position: fixed;
+        inset: 0;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        padding: 32px 24px;
       }
-      .box { width: 560px; max-width: calc(100vw - 48px); text-align: center; }
-      .dot {
-        width: 28px; height: 28px; margin: 0 auto 16px;
-        border: 3px solid #dfe4ea; border-top-color: #6c8cff; border-radius: 50%;
-        animation: spin 0.9s linear infinite;
+
+      .box {
+        max-width: 100%;
+        text-align: center;
       }
-      @keyframes spin { to { transform: rotate(360deg); } }
-      .title { font-size: 15px; color: #2d3748; }
-      .detail { margin-top: 8px; font-size: 12.5px; color: #8a94a6; min-height: 20px; }
+
+      .title {
+        color: var(--mt-text);
+        font-size: var(--mt-fs-md);
+        font-weight: 500;
+        line-height: 1.4;
+      }
+
+      .status {
+        display: inline-flex;
+        align-items: center;
+        gap: 8px;
+        margin-top: 8px;
+        color: var(--mt-text-muted);
+        font-size: var(--mt-fs-sm);
+      }
+
+      .spinner {
+        display: block;
+        flex: none;
+        width: 16px;
+        height: 16px;
+        border: 2px solid var(--mt-border);
+        border-top-color: var(--mt-primary);
+        border-radius: 50%;
+        animation: mt-spin 720ms linear infinite;
+      }
+
+      @keyframes mt-spin {
+        to {
+          transform: rotate(360deg);
+        }
+      }
+
+      @media (prefers-reduced-motion: reduce) {
+        .spinner {
+          animation: none;
+        }
+      }
+
+      .detail {
+        min-height: 20px;
+        line-height: 1.5;
+      }
+
+      /* Error state: maotaFail replaces the loading block with a report card. */
       .card {
-        text-align: left; background: #fff; border: 1px solid #e6e9ef; border-radius: 10px;
-        padding: 22px 24px; box-shadow: 0 6px 24px rgba(31, 43, 61, 0.06);
+        width: min(560px, calc(100vw - 48px));
+        padding: 20px 22px;
+        border: 1px solid var(--mt-border);
+        border-radius: var(--mt-radius);
+        background: var(--mt-surface-1);
+        box-shadow: var(--mt-shadow-overlay);
+        text-align: left;
       }
-      .card h1 { margin: 0 0 10px; font-size: 16px; color: #c0392b; }
-      .card p { margin: 0 0 12px; }
+
+      .card h1 {
+        margin: 0 0 8px;
+        color: var(--mt-text);
+        font-size: var(--mt-fs-lg);
+        font-weight: 600;
+        line-height: 1.4;
+      }
+
+      .card p {
+        margin: 0 0 12px;
+        color: var(--mt-text-muted);
+        font-size: var(--mt-fs-sm);
+        line-height: 1.55;
+      }
+
       .card pre {
-        margin: 0 0 12px; padding: 10px 12px; background: #f7f8fa; border-radius: 6px;
-        font: 12px/1.6 ui-monospace, SFMono-Regular, Consolas, monospace;
-        color: #4a5568; white-space: pre-wrap; word-break: break-all; max-height: 240px; overflow: auto;
+        max-height: 260px;
+        margin: 0;
+        padding: 12px 14px;
+        overflow: auto;
+        border: 1px solid var(--mt-border);
+        border-radius: var(--mt-radius-sm);
+        background: var(--mt-surface-2);
+        color: var(--mt-text);
+        font:
+          var(--mt-fs-xs) / 1.6 var(--mt-mono);
+        white-space: pre-wrap;
+        word-break: break-word;
       }
-      .card .path { font-size: 12px; color: #8a94a6; word-break: break-all; }
+
+      .card .path {
+        margin-top: 12px;
+        color: var(--mt-text-faint);
+        font:
+          var(--mt-fs-xs) / 1.5 var(--mt-mono);
+        word-break: break-all;
+      }
     </style>
   </head>
   <body>
     <iframe id="frame" title="MaoTa"></iframe>
-    <div id="splash">
+    <div id="splash" role="status" aria-live="polite">
       <div class="box" id="box">
-        <div class="dot"></div>
         <div class="title">正在启动 MaoTa…</div>
-        <div class="detail" id="detail">准备中</div>
+        <div class="status">
+          <span class="spinner" aria-hidden="true"></span>
+          <span class="detail" id="detail">准备中</span>
+        </div>
       </div>
     </div>
     <script>

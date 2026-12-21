@@ -1,0 +1,42 @@
+{
+  "Template": "${MicaDir}/template/default.7z",
+  "Package": "./publish.7z",
+  "Output": "./${AppName}_Setup.exe",
+  "AppName": "MaoTaGT",
+  "KeyName": "MaoTaGT",
+  "ExeName": "maota.exe",
+  "Publisher": "MaoTaGT",
+  "TargetFramework": "net472",
+  "Guid": "00000000-0000-0000-0000-000000000000",
+  "Favicon": "./icon.ico",
+  "Icon": "./icon.ico",
+  "UnIcon": "./icon.ico",
+  "RequestExecutionLevel": "admin",
+  "IsAllowElevationFallback": true,
+  "SingleInstanceMutex": "Global\\MaoTaGTSetup",
+  "IsCreateDesktopShortcut": true,
+  "IsCreateStartMenu": true,
+  "IsPinToStartMenu": false,
+  "IsCreateQuickLaunch": false,
+  "IsCreateUninst": true,
+  "IsCreateRegistryKeys": true,
+  "IsUseInstallPathPreferX86": false,
+  "IsAllowFullFolderSecurity": true,
+  "IsAllowFirewall": false,
+  "IsRefreshExplorer": true,
+  "IsCreateAsAutoRun": false,
+  "IsCustomizeVisiableAutoRun": false,
+  "IsEnvironmentVariable": false,
+  "IsEnableUninstallDelayUntilReboot": true,
+  "OverlayInstallRemoveExt": "exe,dll,pdb",
+  "CloseApplications": [
+    {
+      "Target": "maota.exe",
+      "Description": "MaoTaGT",
+      "CloseMessage": true,
+      "RebootPrompt": false,
+      "TerminateProcess": true,
+      "Timeout": 30
+    }
+  ]
+}

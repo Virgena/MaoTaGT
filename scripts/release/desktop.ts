@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /// Stages a self-contained Windows desktop build: no Node install, no Rust, no
-/// pnpm, no symlinks. Output: dist/desktop/MaoTa-<version>-win32-x64.zip
+/// pnpm, no symlinks. Output: dist/desktop/MaoTaGT-<version>-win32-x64.7z
 import { spawnSync } from "node:child_process";
 import { createRequire } from "node:module";
 import {
@@ -16,17 +16,32 @@ import {
   writeFileSync,
 } from "node:fs";
 import { basename, dirname, join, relative } from "node:path";
+import { sign } from "./sign.ts";
 
 const root = join(import.meta.dirname, "..", "..");
 const parent = join(root, "..");
 const out = join(root, "dist", "desktop");
 const work = join(out, "work");
-const version = JSON.parse(readFileSync(join(root, "package.json"), "utf8")).version ?? "0.0.0";
-const skipDirs = new Set([".git", "node_modules", "target", ".maota", ".webview", ".cache", "tmp"]);
+const version =
+  JSON.parse(readFileSync(join(root, "package.json"), "utf8")).version ??
+  "0.0.0";
+const skipDirs = new Set([
+  ".git",
+  "node_modules",
+  "target",
+  ".maota",
+  ".webview",
+  ".cache",
+  "tmp",
+]);
 const log = (message) => process.stdout.write(`${message}\n`);
 
 function goBinary() {
-  const candidates = [process.env.GO, join(parent, "tools", "go", "bin", "go.exe"), "go"];
+  const candidates = [
+    process.env.GO,
+    join(parent, "tools", "go", "bin", "go.exe"),
+    "go",
+  ];
   for (const candidate of candidates) {
     if (candidate === undefined || candidate === "") continue;
     if (candidate === "go") return candidate;
@@ -36,7 +51,11 @@ function goBinary() {
 }
 
 function goEnv() {
-  const gopath = process.env.GOPATH ?? (existsSync(join(parent, "gopath")) ? join(parent, "gopath") : join(out, "gopath"));
+  const gopath =
+    process.env.GOPATH ??
+    (existsSync(join(parent, "gopath"))
+      ? join(parent, "gopath")
+      : join(out, "gopath"));
   const cache = join(out, ".gocache");
   const tmp = join(out, ".gotmp");
   mkdirSync(cache, { recursive: true });
@@ -108,7 +127,10 @@ function resolveFrom(dir, name) {
       } catch {}
     }
     const next = dirname(at);
-    if (next === at) throw new Error(`desktop: cannot locate the package directory of ${name} from ${dir}`);
+    if (next === at)
+      throw new Error(
+        `desktop: cannot locate the package directory of ${name} from ${dir}`,
+      );
     at = next;
   }
 }
@@ -124,14 +146,18 @@ function productionClosure(anchors) {
       conflicts.push(`${name}: ${found.get(name)} vs ${dir}`);
     }
     found.set(name, dir);
-    for (const dependency of Object.keys(manifest.dependencies ?? {})) visit(dependency, dir);
+    for (const dependency of Object.keys(manifest.dependencies ?? {}))
+      visit(dependency, dir);
   };
   for (const anchor of anchors) {
     const manifest = readManifest(anchor);
-    for (const dependency of Object.keys(manifest.dependencies ?? {})) visit(dependency, anchor);
+    for (const dependency of Object.keys(manifest.dependencies ?? {}))
+      visit(dependency, anchor);
   }
   if (conflicts.length > 0) {
-    throw new Error(`desktop: two versions of one package cannot share a flat node_modules:\n  ${conflicts.join("\n  ")}`);
+    throw new Error(
+      `desktop: two versions of one package cannot share a flat node_modules:\n  ${conflicts.join("\n  ")}`,
+    );
   }
   return found;
 }
@@ -142,8 +168,16 @@ function dropTree(path) {
 
 function stageSources() {
   mkdirSync(work, { recursive: true });
-  const manifest = { name: "maota-app", private: true, type: "module", version };
-  writeFileSync(join(work, "package.json"), `${JSON.stringify(manifest, undefined, 2)}\n`);
+  const manifest = {
+    name: "maota-app",
+    private: true,
+    type: "module",
+    version,
+  };
+  writeFileSync(
+    join(work, "package.json"),
+    `${JSON.stringify(manifest, undefined, 2)}\n`,
+  );
 
   for (const group of ["apps/cli", "apps/web", "packages", "i18n"]) {
     const from = join(root, group);
@@ -181,7 +215,12 @@ function linkThirdParty(workspace) {
   const closure = productionClosure([...workspace.values()]);
   let bytes = 0;
   for (const [name, dir] of closure) {
-    if (name.startsWith("@maota/") || name.startsWith("@virgena/") || name.startsWith("@dsh/")) continue;
+    if (
+      name.startsWith("@maota/") ||
+      name.startsWith("@virgena/") ||
+      name.startsWith("@dsh/")
+    )
+      continue;
     const to = join(work, "node_modules", ...name.split("/"));
     mkdirSync(dirname(to), { recursive: true });
     copyPackage(dir, to);
@@ -200,7 +239,10 @@ function installKernel() {
       join(blmoadllRoot, "target", "debug", "blmoadll.exe"),
       join(root, "node_modules", "@virgena", "blmoadll", "bin", "blmoadll.exe"),
     ].find((path) => existsSync(path));
-  if (binary === undefined) throw new Error("desktop: no blmoadll.exe (set BLMOADLL_BIN or build the kernel)");
+  if (binary === undefined)
+    throw new Error(
+      "desktop: no blmoadll.exe (set BLMOADLL_BIN or build the kernel)",
+    );
   const target = join(work, "node_modules", "@virgena", "blmoadll");
   mkdirSync(join(target, "bin"), { recursive: true });
   for (const file of ["index.js", "index.d.ts", "bin.js", "LICENSE"]) {
@@ -211,7 +253,10 @@ function installKernel() {
   delete manifest.scripts;
   delete manifest.devDependencies;
   manifest.optionalDependencies = {};
-  writeFileSync(join(target, "package.json"), `${JSON.stringify(manifest, undefined, 2)}\n`);
+  writeFileSync(
+    join(target, "package.json"),
+    `${JSON.stringify(manifest, undefined, 2)}\n`,
+  );
   copyFileSync(binary, join(target, "bin", "blmoadll.exe"));
   return binary;
 }
@@ -219,9 +264,14 @@ function installKernel() {
 function installNode() {
   const node = process.env.MAOTA_NODE ?? process.execPath;
   const name = basename(node).toLowerCase();
-  if (name !== "node.exe" && name !== "node") throw new Error(`desktop: MAOTA_NODE must be a standalone node, got ${node}`);
-  if (node.includes(".pnpm") || node.includes("shim")) throw new Error(`desktop: MAOTA_NODE looks like a wrapper: ${node}`);
-  if (statSync(node).size < 40 * 1024 * 1024) throw new Error(`desktop: ${node} is too small to be a full node runtime`);
+  if (name !== "node.exe" && name !== "node")
+    throw new Error(
+      `desktop: MAOTA_NODE must be a standalone node, got ${node}`,
+    );
+  if (node.includes(".pnpm") || node.includes("shim"))
+    throw new Error(`desktop: MAOTA_NODE looks like a wrapper: ${node}`);
+  if (statSync(node).size < 40 * 1024 * 1024)
+    throw new Error(`desktop: ${node} is too small to be a full node runtime`);
   copyFileSync(node, join(work, "node.exe"));
   return node;
 }
@@ -230,62 +280,92 @@ function buildShell() {
   const env = goEnv();
   const result = spawnSync(
     goBinary(),
-    ["build", "-trimpath", "-tags", "desktop,production", "-ldflags", `-H windowsgui -s -w -X main.version=${version}`, "-o", join(work, "maota.exe"), "."],
-    { cwd: join(root, "apps", "desktop"), env, encoding: "utf8", stdio: "inherit" },
+    [
+      "build",
+      "-trimpath",
+      "-tags",
+      "desktop,production",
+      "-ldflags",
+      `-H windowsgui -s -w -X main.version=${version}`,
+      "-o",
+      join(work, "maota.exe"),
+      ".",
+    ],
+    {
+      cwd: join(root, "apps", "desktop"),
+      env,
+      encoding: "utf8",
+      stdio: "inherit",
+    },
   );
-  if ((result.status ?? 1) !== 0) throw new Error(`desktop: go build exited ${result.status}`);
+  if ((result.status ?? 1) !== 0)
+    throw new Error(`desktop: go build exited ${result.status}`);
+}
+
+function versionParts() {
+  const numbers = version
+    .split("-")[0]
+    .split(".")
+    .map((part) => Number.parseInt(part, 10) || 0);
+  return {
+    Major: numbers[0] ?? 0,
+    Minor: numbers[1] ?? 0,
+    Patch: numbers[2] ?? 0,
+    Build: numbers[3] ?? 0,
+  };
+}
+
+/// build/versioninfo.json is a template pinned to 0.1.0; the exe's own version,
+/// the Properties dialog and both installers must agree with package.json.
+function stampedVersioninfo() {
+  const target = join(out, "versioninfo.json");
+  const info = JSON.parse(
+    readFileSync(
+      join(root, "apps", "desktop", "build", "versioninfo.json"),
+      "utf8",
+    ),
+  );
+  const fixed = versionParts();
+  info.FixedFileInfo.FileVersion = fixed;
+  info.FixedFileInfo.ProductVersion = fixed;
+  info.StringFileInfo.FileVersion = version;
+  info.StringFileInfo.ProductVersion = version;
+  writeFileSync(target, `${JSON.stringify(info, undefined, 2)}\n`);
+  return target;
 }
 
 /// The icon, the version fields and the manifest live in apps/desktop/build;
 /// Go only links them through a .syso beside the package.
 function ensureResources() {
   const dir = join(root, "apps", "desktop");
-  if (existsSync(join(dir, "rsrc_windows_amd64.syso"))) return;
+  const syso = join(dir, "rsrc_windows_amd64.syso");
+  const stamp = join(out, ".syso-version");
+  if (
+    existsSync(syso) &&
+    existsSync(stamp) &&
+    readFileSync(stamp, "utf8").trim() === version
+  )
+    return;
   log("  generate windows resources");
+  const versioninfo = stampedVersioninfo();
   const result = spawnSync(
     goBinary(),
     [
       "run",
       "github.com/josephspurrier/goversioninfo/cmd/goversioninfo@v1.7.0",
       "-icon",
-      join("build", "appicon.ico"),
+      join("build", "icon.ico"),
       "-manifest",
       join("build", "maota.manifest"),
       "-o",
       "rsrc_windows_amd64.syso",
-      join("build", "versioninfo.json"),
+      versioninfo,
     ],
     { cwd: dir, env: goEnv(), encoding: "utf8", stdio: "inherit" },
   );
-  if ((result.status ?? 1) !== 0) throw new Error(`desktop: windows resources exited ${result.status}`);
-}
-
-/// SmartScreen trusts a signed binary and the publisher's reputation; nothing in
-/// this tree can earn that. Set MAOTA_SIGN_CERT (plus MAOTA_SIGN_PASSWORD when
-/// the certificate has one) and the shell is signed; otherwise it ships unsigned
-/// and Windows may ask the user to confirm.
-function sign(file: string): void {
-  const cert = process.env.MAOTA_SIGN_CERT ?? "";
-  if (cert === "") return;
-  const args = [
-    "sign",
-    "/fd",
-    "SHA256",
-    "/td",
-    "SHA256",
-    "/tr",
-    process.env.MAOTA_SIGN_TIMESTAMP ?? "http://timestamp.digicert.com",
-    "/f",
-    cert,
-  ];
-  if ((process.env.MAOTA_SIGN_PASSWORD ?? "") !== "") args.push("/p", process.env.MAOTA_SIGN_PASSWORD!);
-  args.push(file);
-  log(`  sign ${basename(file)}`);
-  const result = spawnSync(process.env.MAOTA_SIGNTOOL ?? "signtool", args, {
-    encoding: "utf8",
-    stdio: "inherit",
-  });
-  if ((result.status ?? 1) !== 0) throw new Error(`desktop: signing ${file} failed`);
+  if ((result.status ?? 1) !== 0)
+    throw new Error(`desktop: windows resources exited ${result.status}`);
+  writeFileSync(stamp, `${version}\n`);
 }
 
 function assertStaged() {
@@ -297,10 +377,10 @@ function assertStaged() {
     "node_modules/@maota/app-boot/lib/index.js",
     "node_modules/@maota/plugin-kit/lib/index.js",
     "node_modules/@virgena/blmoadll/bin/blmoadll.exe",
-    "README.txt",
   ];
   const missing = required.filter((path) => !existsSync(join(work, path)));
-  if (missing.length > 0) throw new Error(`desktop: staged tree is missing ${missing.join(", ")}`);
+  if (missing.length > 0)
+    throw new Error(`desktop: staged tree is missing ${missing.join(", ")}`);
 
   const links = [];
   const walk = (dir) => {
@@ -311,7 +391,10 @@ function assertStaged() {
     }
   };
   walk(work);
-  if (links.length > 0) throw new Error(`desktop: staged tree still holds links:\n  ${links.slice(0, 10).join("\n  ")}`);
+  if (links.length > 0)
+    throw new Error(
+      `desktop: staged tree still holds links:\n  ${links.slice(0, 10).join("\n  ")}`,
+    );
 
   const probe = join(out, ".probe-home");
   dropTree(probe);
@@ -322,12 +405,16 @@ function assertStaged() {
     PATH: `${work};C:\\Windows\\System32;C:\\Windows`,
   };
   for (const profile of ["default", "serve"]) {
-    const result = spawnSync(join(work, "node.exe"), [join(work, "apps/cli/lib/index.js"), "check", "--profile", profile], {
-      cwd: work,
-      env: { ...env, MAOTA_HOME: join(probe, profile) },
-      encoding: "utf8",
-      timeout: 180000,
-    });
+    const result = spawnSync(
+      join(work, "node.exe"),
+      [join(work, "apps/cli/lib/index.js"), "check", "--profile", profile],
+      {
+        cwd: work,
+        env: { ...env, MAOTA_HOME: join(probe, profile) },
+        encoding: "utf8",
+        timeout: 180000,
+      },
+    );
     if ((result.status ?? 1) !== 0) {
       throw new Error(
         `desktop: staged app failed its own ${profile} check:\n${(result.stderr ?? "").slice(-4000)}${(result.stdout ?? "").slice(-4000)}`,
@@ -347,33 +434,25 @@ function sizeOf(dir) {
   return bytes;
 }
 
-function writeReadme() {
-  writeFileSync(
-    join(work, "README.txt"),
-    [
-      "MaoTa",
-      "",
-      "双击 maota.exe 运行。不要双击 zip；zip 只用于传输，先解压整个文件夹。",
-      "程序已经开着时再双击，只会把窗口叫到前面。",
-      "配置与会话存在 %APPDATA%\\MaoTa。",
-      "出问题看 %LOCALAPPDATA%\\MaoTa\\logs\\desktop.log。",
-      "",
-    ].join("\r\n"),
-  );
-}
-
-function zip() {
-  const name = `MaoTa-${version}-win32-x64.zip`;
+function sevenZip() {
+  const name = `MaoTaGT-${version}-win32-x64.7z`;
   const target = join(out, name);
   rmSync(target, { force: true });
-  const tar = spawnSync("tar", ["-a", "-c", "-f", target, "-C", work, "."], { encoding: "utf8" });
+  const tar = spawnSync("tar", ["-a", "-c", "-f", target, "-C", work, "."], {
+    encoding: "utf8",
+  });
   if ((tar.status ?? 1) !== 0) {
-    const powershell = spawnSync(
-      "powershell",
-      ["-NoProfile", "-Command", `Compress-Archive -Path '${work}\\*' -DestinationPath '${target}' -Force`],
-      { encoding: "utf8" },
-    );
-    if ((powershell.status ?? 1) !== 0) throw new Error(`desktop: zip failed: ${tar.stderr} ${powershell.stderr}`);
+    const zip7 =
+      process.env.MAOTA_7Z ??
+      (existsSync("C:\\Program Files\\7-Zip\\7z.exe")
+        ? "C:\\Program Files\\7-Zip\\7z.exe"
+        : "7z");
+    const seven = spawnSync(zip7, ["a", "-t7z", "-bd", target, "."], {
+      cwd: work,
+      encoding: "utf8",
+    });
+    if ((seven.status ?? 1) !== 0)
+      throw new Error(`desktop: 7z failed: ${tar.stderr} ${seven.stderr}`);
   }
   return { target, name };
 }
@@ -403,12 +482,12 @@ function main() {
   ensureResources();
   buildShell();
   sign(join(work, "maota.exe"));
-  log("  write readme");
-  writeReadme();
   log("  verify staged tree");
   assertStaged();
   const bytes = sizeOf(work);
-  log("  zip");
-  const { target, name } = zip();
-  log(`desktop: ok ${name} ${(statSync(target).size / 1024 / 1024).toFixed(1)} MB (tree ${(bytes / 1024 / 1024).toFixed(1)} MB)`);
+  log("  7z");
+  const { target, name } = sevenZip();
+  log(
+    `desktop: ok ${name} ${(statSync(target).size / 1024 / 1024).toFixed(1)} MB (tree ${(bytes / 1024 / 1024).toFixed(1)} MB)`,
+  );
 }

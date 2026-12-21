@@ -60,18 +60,6 @@ A development run may also carry the `hmr` plugin, whose generated row ships dis
 - A host crash degrades every hosted plugin at once, is restarted, and a plugin blamed twice is quarantined in memory for that run only. The page folds all of it into one status line, and restarting the app is the only recovery a user ever needs.
 - A hosted plugin shares a thread with its siblings and never owns the terminal; a synchronous loop is stopped by killing the host, not preempted.
 
-## What the extension host costs
-
-Measured on one Windows machine, serve profile, five cold starts, median:
-
-| Measurement | One process per plugin | One extension host |
-|---|---|---|
-| Spawn to capability table | 1648 ms | 645 ms |
-| Processes at steady state | 33 (31 plugins, kernel, console host) | 3 (host, kernel, console host) |
-| Kernel process tree RSS | 1535 MiB | 89 MiB |
-
-`scripts/tests/boot-cost.ts` produces both columns on any machine (`pnpm boot:cost`), so the numbers above are reproducible rather than remembered. The one thing the table cannot show is the failure story: a plugin that dies alone degrades alone, a host that dies takes every hosted plugin with it and is restarted, and the page still shows one line because there is only one thing the user could do.
-
 ## Related documentation
 
 - [boot package group](../packages/boot/README.md)
@@ -89,4 +77,5 @@ Measured on one Windows machine, serve profile, five cold starts, median:
 - [background tasks](user/background-tasks.md)
 - [scheduled tasks](user/scheduled-tasks.md)
 - [maota CLI](../apps/cli/README.md)
+- [Installing on Windows](user/install.md)
 - [Defensive patterns](defensive-patterns.md)
