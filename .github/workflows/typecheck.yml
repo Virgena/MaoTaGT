@@ -18,6 +18,10 @@ jobs:
         with:
           repository: ${{ github.repository_owner }}/MaoTaUI
           path: MaoTaUI
+      - uses: actions/checkout@v7
+        with:
+          repository: ${{ github.repository_owner }}/blmoadll
+          path: blmoadll
       - uses: pnpm/action-setup@v6
         with:
           version: 11
