@@ -30,7 +30,7 @@
     "@types/react": "^19",
     "@types/react-dom": "^19",
     "@vitejs/plugin-react": "^5",
-    "@virgena/blmoadll": "^0.2.0-dev.1",
+    "@virgena/blmoadll": "^0.2.0-dev.2",
     "typescript": "^7.0.2",
     "vite": "^7"
   },

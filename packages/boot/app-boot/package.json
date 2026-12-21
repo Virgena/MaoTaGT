@@ -13,7 +13,7 @@
   },
   "dependencies": {
     "@maota/plugin-kit": "workspace:*",
-    "@virgena/blmoadll": "^0.2.0-dev.1",
+    "@virgena/blmoadll": "^0.2.0-dev.2",
     "semver": "^7.7.3",
     "smol-toml": "^1.4.2"
   },

@@ -6,3 +6,7 @@ packages:
 
 allowBuilds:
   esbuild: true
+
+minimumReleaseAgeExclude:
+  - '@virgena/blmoadll-win32-x64@0.2.0-dev.2'
+  - '@virgena/blmoadll@0.2.0-dev.2'
