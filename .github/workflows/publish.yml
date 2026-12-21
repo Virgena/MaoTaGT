@@ -30,7 +30,7 @@ jobs:
           version: 11
       - uses: actions/setup-node@v4
         with:
-          node-version: 22
+          node-version: 26
           cache: pnpm
           cache-dependency-path: MaoTa/pnpm-lock.yaml
       - uses: actions/setup-go@v5
