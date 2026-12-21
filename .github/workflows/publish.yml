@@ -130,14 +130,6 @@ jobs:
       - name: Stage and package
         run: pnpm desktop:pack:all
 
-      - uses: actions/upload-artifact@v7
-        with:
-          name: MaoTaGT-${{ github.run_number }}
-          path: |
-            MaoTa/dist/desktop/*.7z
-            MaoTa/dist/desktop/installer/*.exe
-          if-no-files-found: error
-
       # Asset names are part of the contract: the versioned installer is
       # resolved from the latest release tag by kachina's GitHub source
       # (releases/download/v${version}/MaoTaGT.Install.${version}.exe).
