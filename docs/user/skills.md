@@ -90,7 +90,7 @@ Four keys are about the run rather than about the text.
 <a id="for-people"></a>
 ## For people
 
-A skill that is `user-invocable` and open to the model appears in a menu in the web input box. Choosing it inserts `Use the "<name>" skill.` into the message rather than expanding the body, so the instruction you send is the one you can still edit, and the model decides when to read it.
+A skill that is `user-invocable` and open to the model appears in a menu in the web input box. Choosing it inserts a removable skill block at the caret inside the message rather than expanding the body; the block can be moved anywhere in the text, and when sent it becomes `/<name>` at that position, so the instruction you send is still one you can edit, and a user chat bubble draws that token back as a skill block.
 
 The sidebar has a read-only page listing every skill: its name, description, when-to-use line, source, the provider that served it, whether it is conditional, and the keys it declares about the run. It does not preview the body.
 

@@ -97,17 +97,22 @@ export async function approvalMode(ctx: Call, sessionId: string, cwd: string): P
   }
 }
 
+export interface PromptAssembly {
+  text: string;
+  sections: { name: string; chars: number }[];
+}
+
 /// Everything the harness says before the conversation belongs to one plugin,
 /// and this loop only hands over the facts a turn knows: a fact the prompt
 /// states and the loop acts on is read once, in one process, so the two cannot
 /// drift apart, and a deployment hears its own words without a build.
-export async function assemblePrompt(
+export async function assemblePromptParts(
   ctx: Call,
   sessionId: string,
   cwd: string | null,
   approval: string | null,
   persona: string | undefined,
-): Promise<string> {
+): Promise<PromptAssembly> {
   const reply = (await ctx.channel.call(
     "system-prompt",
     "assemble",
@@ -118,7 +123,26 @@ export async function assemblePrompt(
       ...(persona === undefined ? {} : { persona }),
     },
     { signal: ctx.signal },
-  )) as { text?: unknown } | null;
+  )) as { text?: unknown; sections?: unknown } | null;
   if (typeof reply?.text !== "string") throw new CallError(-32603, "the system prompt came back unreadable");
-  return reply.text;
+  const sections = Array.isArray(reply.sections)
+    ? reply.sections.flatMap((raw) => {
+        if (raw === null || typeof raw !== "object") return [];
+        const entry = raw as { name?: unknown; chars?: unknown };
+        return typeof entry.name === "string" && typeof entry.chars === "number"
+          ? [{ name: entry.name, chars: entry.chars }]
+          : [];
+      })
+    : [];
+  return { text: reply.text, sections };
+}
+
+export async function assemblePrompt(
+  ctx: Call,
+  sessionId: string,
+  cwd: string | null,
+  approval: string | null,
+  persona: string | undefined,
+): Promise<string> {
+  return (await assemblePromptParts(ctx, sessionId, cwd, approval, persona)).text;
 }

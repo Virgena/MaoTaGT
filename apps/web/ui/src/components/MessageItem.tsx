@@ -11,6 +11,74 @@ export function Markdown({ text }: { text: string }) {
   return <div className="markdown" dangerouslySetInnerHTML={{ __html: html }} />;
 }
 
+const SKILL_TOKEN = /(^|[\s(\[{\uFF08\u3010\u4e00-\u9fff])\/([a-z0-9][a-z0-9-]*)(?=$|[\s.,;:!?)\]}\uFF09\u3011\u3001\u3002\uFF0C\uFF1B\uFF1A\uFF01\uFF1F\u4e00-\u9fff])/g;
+
+type UserPart = string | { skill: string };
+
+function splitSkills(text: string): UserPart[] {
+  const parts: UserPart[] = [];
+  let last = 0;
+  SKILL_TOKEN.lastIndex = 0;
+  for (let match = SKILL_TOKEN.exec(text); match !== null; match = SKILL_TOKEN.exec(text)) {
+    const lead = match[1] ?? "";
+    const name = match[2];
+    if (name === undefined) continue;
+    const start = match.index + lead.length;
+    if (start > last) parts.push(text.slice(last, start));
+    parts.push({ skill: name });
+    last = match.index + match[0].length;
+  }
+  if (last < text.length) parts.push(text.slice(last));
+  return parts;
+}
+
+function skillNode(doc: Document, name: string): HTMLElement {
+  const span = doc.createElement("span");
+  span.className = "composer-skill msg-skill";
+  span.dataset.skill = name;
+  const icon = doc.createElement("mao-icon");
+  icon.setAttribute("name", "sparkles");
+  icon.setAttribute("size", "13");
+  icon.setAttribute("aria-hidden", "true");
+  icon.className = "composer-skill-icon";
+  span.append(icon, doc.createTextNode(name));
+  return span;
+}
+
+function renderUserContent(text: string): string {
+  const html = DOMPurify.sanitize(marked.parse(String(text ?? ""), { async: false }));
+  const doc = new DOMParser().parseFromString(`<body>${html}</body>`, "text/html");
+  const root = doc.body;
+  const walker = doc.createTreeWalker(root, NodeFilter.SHOW_TEXT, {
+    acceptNode(node: Node): number {
+      const parent = node.parentElement;
+      if (parent !== null && parent.closest("code, pre, a") !== null) return NodeFilter.FILTER_REJECT;
+      return NodeFilter.FILTER_ACCEPT;
+    },
+  });
+  const nodes: Text[] = [];
+  while (walker.nextNode() !== null) nodes.push(walker.currentNode as Text);
+  for (const node of nodes) {
+    const parts = splitSkills(node.data);
+    if (!parts.some((part) => typeof part !== "string")) continue;
+    const fragment = doc.createDocumentFragment();
+    for (const part of parts) {
+      if (typeof part === "string") {
+        if (part !== "") fragment.appendChild(doc.createTextNode(part));
+      } else {
+        fragment.appendChild(skillNode(doc, part.skill));
+      }
+    }
+    node.replaceWith(fragment);
+  }
+  return root.innerHTML;
+}
+
+export function UserMarkdown({ text }: { text: string }) {
+  const html = useMemo(() => renderUserContent(text), [text]);
+  return <div className="markdown" dangerouslySetInnerHTML={{ __html: html }} />;
+}
+
 function preview(value: unknown): string {
   const text = typeof value === "string" ? value : JSON.stringify(value ?? null);
   return text.length > 200 ? `${text.slice(0, 200)}…` : text;
@@ -73,7 +141,7 @@ export function MessageItem({
   if (message.role === "user") {
     return (
       <div className="msg msg-user">
-        <Markdown text={String(message.content ?? "")} />
+        <UserMarkdown text={String(message.content ?? "")} />
       </div>
     );
   }

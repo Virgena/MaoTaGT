@@ -489,8 +489,10 @@ export function App() {
         info={info}
         theme={theme}
         locale={language}
+        settings={settings}
         onTheme={(next) => void updateSettings({ theme: next })}
         onLanguage={(next) => void updateSettings({ locale: next })}
+        onSettings={(patch) => void updateSettings(patch)}
         onModels={(models) => {
           setInfo((current) => current === null ? current : { ...current, models });
         }}

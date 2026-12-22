@@ -5,18 +5,19 @@
 import { randomUUID } from "node:crypto";
 import type { Call } from "@maota/plugin-kit";
 import type { ModelRoute } from "@maota/model-protocol";
-import { asText, type Message, type ToolSpec } from "@maota/agent-loop";
+import { asText, toolCalls, type Message, type ToolSpec } from "@maota/agent-loop";
 import {
   DEFAULT_TAIL_CHARS,
   SUMMARY_MAX_TOKENS,
   compactMessage,
   foldCount,
   foldRequest,
+  messageChars,
   requestChars,
   type CompactTrigger,
 } from "./compact.ts";
 import { active, budgetFor, settings } from "./levels.ts";
-import { listTools } from "./prompt.ts";
+import { approvalMode, assemblePromptParts, listTools } from "./prompt.ts";
 import type { SubagentOrigin } from "./subagent.ts";
 
 export const segmenter = new Intl.Segmenter(undefined, { granularity: "grapheme" });
@@ -351,12 +352,57 @@ export async function compactMessages(ctx: Call, options: CompactOptions): Promi
   return { status: "summarized", record: value, chars_before: before, chars_after: after };
 }
 
+export interface ContextBreakdownItem {
+  name: string;
+  chars: number;
+}
+
+export interface ContextBreakdownGroup {
+  chars: number;
+  items: ContextBreakdownItem[];
+}
+
+export interface ContextBreakdown {
+  messages: ContextBreakdownGroup;
+  system_prompt: ContextBreakdownGroup;
+  tools: ContextBreakdownGroup;
+  skills: ContextBreakdownGroup;
+  instructions: ContextBreakdownGroup;
+  memory: ContextBreakdownGroup;
+  subagents: ContextBreakdownGroup;
+  hooks: ContextBreakdownGroup;
+}
+
 export interface ContextView {
   estimated_chars: number;
+  context_chars: number;
   threshold_chars: number;
   ratio: number;
   active: boolean;
   compactions: unknown[];
+  breakdown: ContextBreakdown;
+}
+
+function addChars(map: Map<string, number>, name: string, chars: number): void {
+  map.set(name, (map.get(name) ?? 0) + chars);
+}
+
+function itemsOf(map: Map<string, number>): ContextBreakdownItem[] {
+  return [...map.entries()].map(([name, chars]) => ({ name, chars }));
+}
+
+function instructionItems(content: string): ContextBreakdownItem[] {
+  return content.split(/\n\n(?=Instructions from: )/).map((part) => ({
+    name: /^Instructions from: ([^\n]+)/.exec(part)?.[1] ?? "AGENTS.md",
+    chars: part.length,
+  }));
+}
+
+function memoryItems(content: string): ContextBreakdownItem[] {
+  return content.split(/\n\n(?=={10,})/).map((part) => ({
+    name: /^=+\n([^\n]+)/.exec(part)?.[1]?.split(" (")[0]?.trim() ?? "memory",
+    chars: part.length,
+  }));
 }
 
 export async function contextOf(
@@ -374,13 +420,100 @@ export async function contextOf(
   const messages = Array.isArray(reply?.messages) ? reply.messages : [];
   const tools = await listTools(ctx);
   const budget = budgetFor(model);
-  const estimated = requestChars(messages, tools);
+  const mode = await approvalMode(ctx, sessionId, cwd ?? "");
+  let promptChars = 0;
+  let promptSections: ContextBreakdownItem[] = [];
+  try {
+    const assembled = await assemblePromptParts(ctx, sessionId, cwd, mode, undefined);
+    promptChars = assembled.text.length;
+    promptSections = assembled.sections;
+  } catch {
+  }
+
+  const calls = new Map<string, { name: string; args: unknown }>();
+  for (const message of messages) {
+    for (const call of toolCalls(message)) calls.set(call.id, { name: call.name, args: call.args });
+  }
+
+  const roles = new Map<string, number>();
+  const skills = new Map<string, number>();
+  const instructions = new Map<string, number>();
+  const memory = new Map<string, number>();
+  const hooks = new Map<string, number>();
+  let plainChars = 0;
+  let skillChars = 0;
+  let instructionChars = 0;
+  let memoryChars = 0;
+  let hookChars = 0;
+  for (const message of messages) {
+    const size = messageChars(message);
+    const name = typeof message.name === "string" ? message.name : "";
+    const content = typeof message.content === "string" ? message.content : "";
+    const call = message.role === "tool" ? calls.get(message.tool_call_id ?? "") : undefined;
+    if (name === "skill-catalog" || call?.name === "skill") {
+      skillChars += size;
+      const rawArgs = call?.args;
+      const args = rawArgs !== null && typeof rawArgs === "object" && !Array.isArray(rawArgs)
+        ? rawArgs as Record<string, unknown>
+        : {};
+      const skillName = name === "skill-catalog"
+        ? "skill-catalog"
+        : typeof args.name === "string" && args.name !== "" ? args.name : "skill";
+      addChars(skills, skillName, size);
+      continue;
+    }
+    if (name === "hook:memory") {
+      memoryChars += size;
+      for (const item of memoryItems(content)) addChars(memory, item.name, item.chars);
+      continue;
+    }
+    if (name === "hook:agent-instructions") {
+      instructionChars += size;
+      for (const item of instructionItems(content)) addChars(instructions, item.name, item.chars);
+      continue;
+    }
+    if (name.startsWith("hook:")) {
+      hookChars += size;
+      addChars(hooks, name, size);
+      continue;
+    }
+    plainChars += size;
+    addChars(roles, message.role === "" ? "other" : message.role, size);
+  }
+
+  const toolItems = new Map<string, number>();
+  const subagentItems = new Map<string, number>();
+  const toolsTextChars = asText(tools).length;
+  let subagentChars = 0;
+  for (const tool of tools) {
+    const size = asText(tool).length;
+    if (tool.capability === "tool.task") {
+      subagentChars += size;
+      addChars(subagentItems, tool.name, size);
+    } else {
+      addChars(toolItems, tool.name, size);
+    }
+  }
+  const toolChars = toolsTextChars - subagentChars;
+  const estimated = promptChars + plainChars + skillChars + instructionChars + memoryChars + hookChars + toolsTextChars;
+  const contextChars = budget.context_chars;
   return {
     estimated_chars: estimated,
+    context_chars: contextChars,
     threshold_chars: budget.compact_after_chars,
-    ratio: budget.compact_after_chars === 0 ? 0 : estimated / budget.compact_after_chars,
+    ratio: contextChars === 0 ? 0 : estimated / contextChars,
     active: activeCompactions.has(sessionId) || active.has(sessionId),
     compactions: Array.isArray(reply?.compactions) ? reply.compactions.slice(-20) : [],
+    breakdown: {
+      messages: { chars: plainChars, items: itemsOf(roles) },
+      system_prompt: { chars: promptChars, items: promptSections },
+      tools: { chars: toolChars, items: itemsOf(toolItems) },
+      skills: { chars: skillChars, items: itemsOf(skills) },
+      instructions: { chars: instructionChars, items: itemsOf(instructions) },
+      memory: { chars: memoryChars, items: itemsOf(memory) },
+      subagents: { chars: subagentChars, items: itemsOf(subagentItems) },
+      hooks: { chars: hookChars, items: itemsOf(hooks) },
+    },
   };
 }
 

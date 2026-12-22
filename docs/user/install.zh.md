@@ -65,7 +65,7 @@ MaoTaGT 以两个文件发布：用于常规桌面安装的 Kachina 安装器，
 `MaoTaGT.update.exe` 是更新器，由安装器放在安装目录中。它把已安装的目录树与最新版本比对，只下载有差异的部分。它的来源在构建时固定为 GitHub 发布地址模板，Kachina 从仓库最新发布标签解析 `${version}`：
 
 ```
-https://github.com/YxlaGyb/MaoTaAgent/releases/download/v${version}/MaoTaGT.Install.${version}.exe#versionRegex=v(.+)
+https://github.com/Virgena/MaoTaGT/releases/download/v${version}/MaoTaGT.Install.${version}.exe#versionRegex=v(.+)
 ```
 
 更新器内嵌在安装包中一同交付。便携副本通过用更新的压缩包覆盖旧目录来更新。

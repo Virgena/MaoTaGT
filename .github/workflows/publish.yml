@@ -109,3 +109,6 @@ jobs:
           files: |
             MaoTa/dist/desktop/*.7z
             MaoTa/dist/desktop/installer/MaoTaGT.Install.*.exe
+          generate_release_notes: true
+          prerelease: ${{ contains(inputs.version, '-') }}
+          fail_on_unmatched_files: true

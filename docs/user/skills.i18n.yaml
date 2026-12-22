@@ -2,5 +2,5 @@
 # side as of the last confirmed-consistent state. Both languages carry equal authority;
 # after editing either side, bring the other along and re-record with:
 #   pnpm run i18n:write <x.md>
-skills.md: 69d36f1936cc3a0f1ccb959df4c1855b58f4d6ba
-skills.zh.md: 4b7978092c6a850d9b52af9cd0d9703de0941b97
+skills.md: 66d8505c0c55124f31d2b862be9ba435bdb3d14d
+skills.zh.md: b351e0fb6c7e6ab44fe90da8838123994caee497

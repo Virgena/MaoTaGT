@@ -65,7 +65,7 @@ The two data folders are keyed on the application name rather than the product n
 `MaoTaGT.update.exe`, placed in the install folder by the installer, is the updater. It compares the installed tree against the latest release and downloads only what differs. Its source is fixed at build time as a GitHub release URL template; Kachina resolves `${version}` from the repository's latest release tag:
 
 ```
-https://github.com/YxlaGyb/MaoTaAgent/releases/download/v${version}/MaoTaGT.Install.${version}.exe#versionRegex=v(.+)
+https://github.com/Virgena/MaoTaGT/releases/download/v${version}/MaoTaGT.Install.${version}.exe#versionRegex=v(.+)
 ```
 
 The updater ships inside the installer. A portable copy updates by extracting a newer archive over the old folder.

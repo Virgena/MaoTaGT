@@ -1,8 +1,8 @@
 import { useRef, useState } from "react";
 
 import { useT } from "../lib/i18n.ts";
-import { maoValue, useMaoEvents } from "../lib/maoEvents.ts";
 import type { AppInfo, ContextView } from "../lib/rpc.ts";
+import { ComposerEditor, type ComposerEditorHandle } from "./ComposerEditor.tsx";
 import { ContextMeter } from "./ContextMeter.tsx";
 import { GitControls } from "./GitControls.tsx";
 import { SkillPicker } from "./SkillPicker.tsx";
@@ -33,46 +33,35 @@ export function Composer({
   const t = useT();
   const hasModel = (info?.models?.models ?? []).some((model) =>
     model.enabled && (info?.models?.providers.find((item) => item.id === model.provider)?.enabled ?? true));
-  const [text, setText] = useState("");
-  const textRef = useRef<HTMLElement>(null);
-  useMaoEvents(textRef, { "mt-input": (event) => setText(maoValue(event)) });
+  const [empty, setEmpty] = useState(true);
+  const editorRef = useRef<ComposerEditorHandle>(null);
 
-  const submit = (): void => {
-    if (running || blocked || !hasModel || text.trim() === "") return;
-    onSend(text);
-    setText("");
+  const attach = (name: string): void => {
+    editorRef.current?.insertSkill(name);
   };
 
-  /// A reference rather than the instructions, so the sentence stays readable
-  /// and the model still does the loading.
-  const reference = (name: string): void => {
-    setText((was) => {
-      const line = `Use the "${name}" skill.`;
-      return was.trim() === "" ? line : `${was.replace(/\s+$/, "")}\n${line}`;
-    });
+  const submit = (): void => {
+    const request = editorRef.current?.read() ?? "";
+    if (running || blocked || !hasModel || request === "") return;
+    onSend(request);
+    editorRef.current?.clear();
   };
 
   return (
     <div className="composer">
       <div className="composer-card">
-        <mao-text-area
-          ref={textRef}
-          className="composer-text"
-          rows={1}
-          aria-label={t("inputPlaceholder")}
+        <ComposerEditor
+          apiRef={editorRef}
+          ariaLabel={t("inputPlaceholder")}
           placeholder={t(inConversation ? "composerChatPlaceholder" : "composerIdeaPlaceholder")}
-          value={text}
           disabled={running || blocked}
-          onKeyDown={(event) => {
-            if (event.key === "Enter" && !event.shiftKey) {
-              event.preventDefault();
-              submit();
-            }
-          }}
+          skillLabel={(name) => t("skillBlock", { name })}
+          onChange={setEmpty}
+          onSubmit={submit}
         />
         <div className="composer-toolbar">
           <div className="composer-tools">
-            <SkillPicker cwd={cwd} disabled={blocked || info?.capabilities?.skill === undefined} onPick={reference} />
+            <SkillPicker cwd={cwd} disabled={blocked || info?.capabilities?.skill === undefined} onPick={attach} />
           </div>
           <div className="composer-actions">
             <GitControls cwd={cwd} enabled={info?.capabilities?.git !== undefined} onOpenWorktree={onOpenWorktree} />
@@ -86,7 +75,7 @@ export function Composer({
                 className="composer-send"
                 color="primary"
                 aria-label={t("send")}
-                disabled={blocked || !hasModel || text.trim() === ""}
+                disabled={blocked || !hasModel || empty}
                 onClick={submit}
               >
                 <mao-icon name="arrow-up" size={16} />

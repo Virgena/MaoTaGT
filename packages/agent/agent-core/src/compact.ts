@@ -31,14 +31,14 @@ export function compactNote(source: unknown): CompactNote | null {
   return { kind: "compact", id: input.id, folded: input.folded, trigger: input.trigger };
 }
 
-function chars(message: Message): number {
+export function messageChars(message: Message): number {
   const content = typeof message.content === "string" ? message.content : "";
   const calls = Array.isArray(message.tool_calls) ? asText(message.tool_calls).length : 0;
   return content.length + calls;
 }
 
 export function historyChars(messages: readonly Message[]): number {
-  return messages.reduce((total, message) => total + chars(message), 0);
+  return messages.reduce((total, message) => total + messageChars(message), 0);
 }
 
 export function requestChars(messages: readonly Message[], tools: readonly ToolSpec[] = []): number {

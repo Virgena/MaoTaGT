@@ -7,7 +7,7 @@ import {
   type LiveTurn,
   type SubagentStatus,
 } from "../execution.ts";
-import type { Approval, HostEvent, SessionMessage, SessionSummary } from "../lib/rpc.ts";
+import type { Approval, CollapsedTools, HostEvent, SessionMessage, SessionSummary, ThinkingStyle } from "../lib/rpc.ts";
 import { ApprovalCard } from "./ApprovalCard.tsx";
 import { ExecutionTrace } from "./ExecutionTrace.tsx";
 import { Markdown, MessageItem } from "./MessageItem.tsx";
@@ -154,6 +154,8 @@ export function MessageList({
   spawned,
   cwd,
   onAnswer,
+  thinkingStyle,
+  collapsedTools,
 }: {
   messages: SessionMessage[];
   pending: string | null;
@@ -162,6 +164,8 @@ export function MessageList({
   spawned: Record<string, SessionSummary[]>;
   cwd: string;
   onAnswer: (id: string, decision: "allow" | "deny") => void;
+  thinkingStyle?: ThinkingStyle | null;
+  collapsedTools?: CollapsedTools | null;
 }) {
   const box = useRef<HTMLDivElement | null>(null);
   const stick = useRef(true);
@@ -207,6 +211,8 @@ export function MessageList({
                 spawned={spawned}
                 cwd={cwd}
                 onAnswer={onAnswer}
+                thinkingStyle={thinkingStyle}
+                collapsedTools={collapsedTools}
               />
               {block.text === "" ? null : (
                 <div className="msg msg-assistant">
@@ -232,6 +238,8 @@ export function MessageList({
               spawned={spawned}
               cwd={cwd}
               onAnswer={onAnswer}
+              thinkingStyle={thinkingStyle}
+              collapsedTools={collapsedTools}
             />
             {live.text === "" ? null : (
               <div className="msg msg-assistant">
