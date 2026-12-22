@@ -1,0 +1,103 @@
+.palette-scrim {
+  position: fixed;
+  inset: 0;
+  z-index: 40;
+  display: flex;
+  align-items: flex-start;
+  justify-content: center;
+  padding-top: 120px;
+  background: color-mix(in srgb, var(--mt-bg) 72%, transparent);
+}
+
+.palette {
+  display: flex;
+  flex-direction: column;
+  width: min(560px, calc(100vw - 48px));
+  max-height: 420px;
+  overflow: hidden;
+  border: 1px solid var(--mt-border);
+  border-radius: var(--mt-radius-xl);
+  background: var(--mt-surface-1);
+  box-shadow: var(--mt-shadow-overlay);
+}
+
+.palette-input {
+  padding: var(--mt-space-3) var(--mt-space-4);
+  border: 0;
+  background: transparent;
+  color: var(--mt-text);
+  font: inherit;
+  font-size: var(--mt-fs-md);
+  outline: none;
+}
+
+.palette-list {
+  flex: 1;
+  min-height: 0;
+  padding: var(--mt-space-2);
+  overflow-y: auto;
+}
+
+.palette-group {
+  padding: var(--mt-space-2);
+  color: var(--mt-text-muted);
+  font-size: var(--mt-fs-sm);
+  font-weight: 500;
+  line-height: var(--mt-lh-tight);
+}
+
+.palette-group:not(:first-child) {
+  margin-top: var(--mt-space-4);
+}
+
+.palette-item {
+  display: flex;
+  align-items: center;
+  gap: var(--mt-space-3);
+  width: 100%;
+  padding: 6px var(--mt-space-2);
+  border: 0;
+  border-radius: var(--mt-radius-lg);
+  background: transparent;
+  color: var(--mt-text);
+  font: inherit;
+  font-size: var(--mt-fs-sm);
+  text-align: left;
+  cursor: pointer;
+}
+
+.palette-item.is-result {
+  padding-left: var(--mt-space-2);
+}
+
+.palette-item:hover,
+.palette-item:focus-visible {
+  outline: none;
+  background: var(--mt-surface-2);
+}
+
+.palette-name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.palette-where {
+  flex: none;
+  color: var(--mt-text-muted);
+  font-size: var(--mt-fs-xs);
+}
+
+.palette-empty {
+  padding: var(--mt-space-3) var(--mt-space-2);
+  color: var(--mt-text-muted);
+  font-size: var(--mt-fs-sm);
+}
+
+.popover-trigger:active:not(:disabled),
+.side-icon:active:not(:disabled) {
+  transform: scale(0.97);
+  transition-duration: var(--mt-dur-press);
+}

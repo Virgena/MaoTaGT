@@ -31,6 +31,7 @@ export function Popover({
   const trigger = useRef<HTMLButtonElement | null>(null);
   const wasOpen = useRef(false);
   const [opening, setOpening] = useState<"up" | "down">("up");
+  const [maxHeight, setMaxHeight] = useState<number | null>(null);
   const [position, setPosition] = useState<{ top: number; left: number } | null>(null);
 
   useEffect(() => {
@@ -57,13 +58,28 @@ export function Popover({
 
   useEffect(() => {
     if (!open || outside || placement !== "auto") return;
-    const frame = window.requestAnimationFrame(() => {
+    const gap = 8;
+    const place = (): void => {
       const anchor = box.current?.getBoundingClientRect();
-      const height = panel.current?.getBoundingClientRect().height ?? 0;
       if (anchor === undefined) return;
-      setOpening(window.innerHeight - anchor.bottom >= height + 8 ? "down" : "up");
-    });
-    return () => window.cancelAnimationFrame(frame);
+      const below = window.innerHeight - anchor.bottom - gap;
+      const above = anchor.top - gap;
+      const next = below >= above ? "down" : "up";
+      const space = Math.max(0, next === "down" ? below : above);
+      setOpening(next);
+      setMaxHeight(Math.floor(Math.min(480, space)));
+    };
+    const frame = window.requestAnimationFrame(place);
+    const observer = panel.current === null ? null : new ResizeObserver(place);
+    if (panel.current !== null) observer?.observe(panel.current);
+    window.addEventListener("resize", place);
+    window.addEventListener("scroll", place, true);
+    return () => {
+      window.cancelAnimationFrame(frame);
+      observer?.disconnect();
+      window.removeEventListener("resize", place);
+      window.removeEventListener("scroll", place, true);
+    };
   }, [open, outside, placement]);
 
   useEffect(() => {
@@ -115,7 +131,7 @@ export function Popover({
         top: position?.top ?? 0,
         left: position?.left ?? 0,
         visibility: position === null ? "hidden" : "visible",
-      } : undefined}
+      } : placement === "auto" && maxHeight !== null ? { maxHeight: `${maxHeight}px` } : undefined}
     >
       {children}
     </div>

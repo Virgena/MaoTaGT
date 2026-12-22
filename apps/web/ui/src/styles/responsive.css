@@ -1,0 +1,28 @@
+@media (max-width: 760px) {
+  .messages {
+    padding: var(--mt-space-3) var(--mt-space-3);
+  }
+
+  .composer,
+  .composer-run-status {
+    width: calc(100% - var(--mt-space-4));
+  }
+
+  .chat-head {
+    padding-inline: var(--mt-space-3);
+  }
+
+  .chat-run-status {
+    max-width: 48%;
+  }
+
+  .trace-full-scrim {
+    padding: var(--mt-space-2);
+  }
+}
+
+@media (hover: none) {
+  .side-acts {
+    opacity: 1;
+  }
+}

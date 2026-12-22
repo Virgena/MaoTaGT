@@ -1,0 +1,37 @@
+.msg-note {
+  align-self: flex-start;
+  max-width: 80%;
+  color: var(--mt-text-muted);
+  font-size: var(--mt-fs-xs);
+}
+
+.note-summary {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 2px var(--mt-space-2);
+  border-radius: var(--mt-radius);
+  cursor: pointer;
+  list-style: none;
+}
+
+.note-summary::-webkit-details-marker {
+  display: none;
+}
+
+.note-summary:hover {
+  background: var(--mt-surface-2);
+}
+
+.note-body {
+  margin: var(--mt-space-1) 0 0;
+  padding: var(--mt-space-2);
+  overflow-x: auto;
+  background: var(--mt-surface-2);
+  border: 1px solid var(--mt-border);
+  border-radius: var(--mt-radius);
+  color: var(--mt-text-muted);
+  font-family: var(--mt-mono);
+  font-size: 12px;
+  white-space: pre-wrap;
+}

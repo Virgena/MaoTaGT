@@ -1,0 +1,40 @@
+.permission .popover-panel {
+  width: 350px;
+  padding: 6px;
+}
+
+.permission-group-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--mt-space-2);
+  min-height: 28px;
+  padding: 0 var(--mt-space-2);
+  color: var(--mt-text-muted);
+  font-size: var(--mt-fs-xs);
+}
+
+.permission-group-head.is-permissions {
+  margin-top: var(--mt-space-1);
+}
+
+.permission-group-title {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--mt-space-1);
+  color: var(--mt-text);
+  font-size: var(--mt-fs-sm);
+}
+
+.permission .option {
+  align-items: center;
+  min-height: 52px;
+  padding: 6px var(--mt-space-2);
+  border: 1px solid transparent;
+  border-radius: var(--mt-radius-sm);
+}
+
+.permission .option.is-on {
+  border-color: var(--mt-primary);
+  background: var(--mt-surface-2);
+}

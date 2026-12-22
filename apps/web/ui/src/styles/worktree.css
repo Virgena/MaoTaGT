@@ -1,0 +1,53 @@
+.worktree-scrim {
+  position: fixed;
+  inset: 0;
+  z-index: 70;
+  display: grid;
+  place-items: center;
+  padding: var(--mt-space-4);
+  background: color-mix(in srgb, var(--mt-bg) 72%, transparent);
+}
+
+.worktree-dialog {
+  display: flex;
+  flex-direction: column;
+  gap: var(--mt-space-3);
+  width: min(520px, 100%);
+  max-height: 84vh;
+  padding: var(--mt-space-4);
+  overflow-y: auto;
+  border: 1px solid var(--mt-border);
+  border-radius: var(--mt-radius-xl);
+  background: var(--mt-surface-1);
+  box-shadow: var(--mt-shadow-overlay);
+}
+
+.worktree-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--mt-space-3);
+}
+
+.worktree-title {
+  font-size: var(--mt-fs-lg);
+  font-weight: 600;
+}
+
+.worktree-note {
+  color: var(--mt-text-muted);
+  font-size: var(--mt-fs-xs);
+  line-height: var(--mt-lh);
+}
+
+.worktree-error {
+  color: var(--mt-danger-text);
+  font-size: var(--mt-fs-xs);
+}
+
+.worktree-actions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--mt-space-2);
+}

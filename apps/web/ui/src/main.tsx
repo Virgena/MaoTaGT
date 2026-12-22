@@ -4,7 +4,7 @@ import "maotaui/styles.css";
 import "maotaui";
 
 import { App } from "./App.tsx";
-import "./styles.css";
+import "./styles/index.css";
 
 const root = document.getElementById("root");
 if (!root) throw new Error("index.html has no #root");

@@ -1,0 +1,40 @@
+.markdown {
+  overflow-wrap: anywhere;
+}
+
+.markdown > :first-child {
+  margin-top: 0;
+}
+
+.markdown > :last-child {
+  margin-bottom: 0;
+}
+
+.markdown pre {
+  padding: 8px;
+  overflow-x: auto;
+  background: var(--mt-bg);
+  border: 1px solid var(--mt-border);
+  border-radius: var(--mt-radius);
+}
+
+.markdown code {
+  font-family: var(--mt-mono);
+  font-size: 12px;
+}
+
+.markdown a {
+  color: var(--mt-primary-text);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+.markdown table {
+  border-collapse: collapse;
+}
+
+.markdown th,
+.markdown td {
+  padding: 4px 6px;
+  border: 1px solid var(--mt-border);
+}

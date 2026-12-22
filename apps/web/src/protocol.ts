@@ -181,12 +181,35 @@ export interface CompactionRecord {
   error?: string;
 }
 
+export interface ContextBreakdownItem {
+  name: string;
+  chars: number;
+}
+
+export interface ContextBreakdownGroup {
+  chars: number;
+  items: ContextBreakdownItem[];
+}
+
+export interface ContextBreakdown {
+  messages: ContextBreakdownGroup;
+  system_prompt: ContextBreakdownGroup;
+  tools: ContextBreakdownGroup;
+  skills: ContextBreakdownGroup;
+  instructions: ContextBreakdownGroup;
+  memory: ContextBreakdownGroup;
+  subagents: ContextBreakdownGroup;
+  hooks: ContextBreakdownGroup;
+}
+
 export interface ContextView {
   estimated_chars: number;
+  context_chars: number;
   threshold_chars: number;
   ratio: number;
   active: boolean;
   compactions: CompactionRecord[];
+  breakdown: ContextBreakdown;
 }
 
 export interface SessionMessage {

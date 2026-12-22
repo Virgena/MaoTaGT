@@ -1,0 +1,172 @@
+.skills .popover-panel {
+  display: flex;
+  flex-direction: column;
+  width: min(380px, calc(100vw - 32px));
+  max-width: calc(100vw - 32px);
+  padding: 6px;
+  overflow: hidden;
+}
+
+.skill-picker {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: var(--mt-space-1);
+  min-height: 0;
+}
+
+.skill-picker-search {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: var(--mt-space-2);
+  height: 34px;
+  padding: 0 var(--mt-space-2) 0 10px;
+  border: 1px solid var(--mt-border);
+  border-radius: var(--mt-radius-sm);
+  background: var(--mt-surface-1);
+  color: var(--mt-text-muted);
+  transition: border-color var(--mt-dur-fast) var(--mt-ease);
+}
+
+.skill-picker-search:focus-within {
+  border-color: var(--mt-primary);
+}
+
+.skill-picker-input {
+  flex: 1;
+  min-width: 0;
+  height: 100%;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--mt-text);
+  font: inherit;
+  font-size: var(--mt-fs-sm);
+  outline: none;
+}
+
+.skill-picker-input::placeholder {
+  color: var(--mt-text-muted);
+}
+
+.skill-picker-clear {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--mt-radius-sm);
+  background: transparent;
+  color: var(--mt-text-muted);
+  cursor: pointer;
+}
+
+.skill-picker-clear:hover {
+  background: var(--mt-surface-2);
+  color: var(--mt-text);
+}
+
+.skill-picker-clear:focus-visible {
+  outline: 2px solid var(--mt-primary);
+  outline-offset: 2px;
+}
+
+.skill-picker-results {
+  display: flex;
+  flex: 0 1 auto;
+  flex-direction: column;
+  gap: 1px;
+  max-height: 292px;
+  min-height: 0;
+  padding: 2px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-color: var(--mt-border-strong) transparent;
+  scrollbar-width: thin;
+}
+
+.skill-picker-results::-webkit-scrollbar {
+  width: 8px;
+}
+
+.skill-picker-results::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.skill-picker-results::-webkit-scrollbar-thumb {
+  border: 2px solid transparent;
+  border-radius: var(--mt-radius-pill);
+  background: var(--mt-border-strong);
+  background-clip: content-box;
+}
+
+.skill-option {
+  display: grid;
+  flex: none;
+  grid-template-columns: 16px minmax(0, max-content) minmax(0, 1fr);
+  align-items: center;
+  gap: var(--mt-space-2);
+  width: 100%;
+  min-height: 32px;
+  padding: 5px var(--mt-space-2);
+  border: 0;
+  border-radius: var(--mt-radius-sm);
+  background: transparent;
+  color: var(--mt-text);
+  font: inherit;
+  font-size: var(--mt-fs-sm);
+  line-height: var(--mt-lh-tight);
+  text-align: left;
+  cursor: pointer;
+}
+
+.skill-option:hover,
+.skill-option.is-active {
+  background: var(--mt-surface-2);
+}
+
+.skill-option:focus-visible {
+  outline: 2px solid var(--mt-primary);
+  outline-offset: -2px;
+}
+
+.skill-option-icon {
+  color: var(--mt-text-muted);
+}
+
+.skill-option.is-active .skill-option-icon {
+  color: var(--mt-text);
+}
+
+.skill-option-name {
+  max-width: 160px;
+  overflow: hidden;
+  font-weight: 500;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.skill-option.is-active .skill-option-name {
+  font-weight: 600;
+}
+
+.skill-option-note {
+  min-width: 0;
+  overflow: hidden;
+  color: var(--mt-text-muted);
+  font-size: var(--mt-fs-xs);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.skill-picker-loading {
+  padding: var(--mt-space-2);
+}
+
+.skill-picker mao-empty {
+  padding: var(--mt-space-4) var(--mt-space-2);
+}
