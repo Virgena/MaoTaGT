@@ -288,29 +288,40 @@ function installNode() {
 }
 
 function buildShell() {
+  const ui = join(root, "apps", "web", "dist");
+  if (!existsSync(join(ui, "index.html"))) {
+    throw new Error("desktop: web dist missing; run `pnpm web:build` first");
+  }
+  const embedded = join(root, "apps", "desktop", "bootstrap", "ui");
+  dropTree(embedded);
+  cpSync(ui, embedded, { recursive: true });
   const env = goEnv();
-  const result = spawnSync(
-    goBinary(),
-    [
-      "build",
-      "-trimpath",
-      "-tags",
-      "desktop,production",
-      "-ldflags",
-      `-H windowsgui -s -w -X main.version=${version}`,
-      "-o",
-      join(work, "maota.exe"),
-      ".",
-    ],
-    {
-      cwd: join(root, "apps", "desktop"),
-      env,
-      encoding: "utf8",
-      stdio: "inherit",
-    },
-  );
-  if ((result.status ?? 1) !== 0)
-    throw new Error(`desktop: go build exited ${result.status}`);
+  try {
+    const result = spawnSync(
+      goBinary(),
+      [
+        "build",
+        "-trimpath",
+        "-tags",
+        "desktop,production",
+        "-ldflags",
+        `-H windowsgui -s -w -X main.version=${version}`,
+        "-o",
+        join(work, "maota.exe"),
+        ".",
+      ],
+      {
+        cwd: join(root, "apps", "desktop"),
+        env,
+        encoding: "utf8",
+        stdio: "inherit",
+      },
+    );
+    if ((result.status ?? 1) !== 0)
+      throw new Error(`desktop: go build exited ${result.status}`);
+  } finally {
+    dropTree(embedded);
+  }
 }
 
 function versionParts() {

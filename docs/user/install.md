@@ -53,11 +53,11 @@ The portable copy registers nothing and creates no shortcuts. It shares configur
 | Content | Location |
 |---|---|
 | Program files | `%ProgramFiles%\MaoTaGT` |
-| Configuration and sessions | `%APPDATA%\MaoTa` |
+| Configuration and sessions | `%USERPROFILE%\.maota` (overridable with `MAOTA_HOME`) |
 | Logs and caches | `%LOCALAPPDATA%\MaoTa` |
 | Uninstall registry entry | `HKEY_LOCAL_MACHINE\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\MaoTaGT` |
 
-The two data folders are keyed on the application name rather than the product name, so they are shared by the installed and the portable copy, and they survive reinstalling and uninstalling.
+The cache folder is keyed on the application name rather than the product name, so it is shared by the installed and the portable copy and survives reinstalling and uninstalling. Configuration and sessions live in `~/.maota`, shared with the CLI.
 
 <a id="updating"></a>
 ## Updating
@@ -75,7 +75,7 @@ The updater ships inside the installer. A portable copy updates by extracting a 
 
 Use Apps & features, or run `MaoTaGT.uninst.exe` in the install folder.
 
-Uninstalling removes the program files, the shortcuts and the registry entry. It keeps `%APPDATA%\MaoTa` and `%LOCALAPPDATA%\MaoTa`, so configuration, sessions and logs survive a reinstall. Delete those two folders by hand to remove every trace.
+Uninstalling removes the program files, the shortcuts and the registry entry. It keeps `%USERPROFILE%\.maota` and `%LOCALAPPDATA%\MaoTa`, so configuration, sessions and logs survive a reinstall. Delete those two folders by hand to remove every trace.
 
 <a id="if-the-installer-does-not-show-a-window"></a>
 ## If the installer does not show a window

@@ -53,11 +53,11 @@ MaoTaGT 以两个文件发布：用于常规桌面安装的 Kachina 安装器，
 | 内容 | 位置 |
 |---|---|
 | 程序文件 | `%ProgramFiles%\MaoTaGT` |
-| 配置与会话 | `%APPDATA%\MaoTa` |
+| 配置与会话 | `%USERPROFILE%\.maota`（可用 `MAOTA_HOME` 覆盖） |
 | 日志与缓存 | `%LOCALAPPDATA%\MaoTa` |
 | 卸载注册表项 | `HKEY_LOCAL_MACHINE\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\MaoTaGT` |
 
-两个数据目录以应用名而不是产品名命名，所以已安装副本和便携副本共用它们，重装和卸载都会保留它们。
+缓存目录以应用名而不是产品名命名，所以已安装副本和便携副本共用它，重装和卸载都会保留它。配置与会话和 CLI 共用 `~/.maota`。
 
 <a id="更新"></a>
 ## 更新
@@ -75,7 +75,7 @@ https://github.com/Virgena/MaoTaGT/releases/download/v${version}/MaoTaGT.Install
 
 在「应用」里卸载，或直接运行安装目录里的 `MaoTaGT.uninst.exe`。
 
-卸载会移除程序文件、快捷方式和注册表项。它会保留 `%APPDATA%\MaoTa` 和 `%LOCALAPPDATA%\MaoTa`，所以配置、会话和日志在重装后仍然存在。要彻底清除，需要手动删除这两个目录。
+卸载会移除程序文件、快捷方式和注册表项。它会保留 `%USERPROFILE%\.maota` 和 `%LOCALAPPDATA%\MaoTa`，所以配置、会话和日志在重装后仍然存在。要彻底清除，需要手动删除这两个目录。
 
 <a id="安装器没有显示窗口"></a>
 ## 安装器没有显示窗口

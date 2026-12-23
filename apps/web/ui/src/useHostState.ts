@@ -4,7 +4,19 @@ import { describe } from "./lib/errors.ts";
 import { setLang } from "./lib/i18n.ts";
 import { call, type SettingsView, type WorkspaceView } from "./lib/rpc.ts";
 
-const EMPTY_SETTINGS: SettingsView = { revision: 0, locale: null, theme: null };
+const EMPTY_SETTINGS: SettingsView = {
+  revision: 0,
+  locale: null,
+  theme: null,
+  trace_progress: null,
+  trace_verbosity: null,
+  trace_collapse_completed: null,
+  trace_auto_expand_failures: null,
+  trace_terminal_simple: null,
+  trace_stats: null,
+  trace_stats_tokens: null,
+  trace_phrases: null,
+};
 const EMPTY_WORKSPACE: WorkspaceView = { revision: 0, projects: [], pinned_sessions: [], archived_sessions: [] };
 
 export function useHostState({
@@ -27,7 +39,7 @@ export function useHostState({
   }, []);
 
   const updateSettings = useCallback(
-    async (patch: Partial<Pick<SettingsView, "locale" | "theme">>): Promise<void> => {
+    async (patch: Partial<Omit<SettingsView, "revision">>): Promise<void> => {
       const before = settings;
       setSettings({ ...settings, ...patch });
       if ("locale" in patch) setLang(patch.locale ?? localeFallback ?? "system");

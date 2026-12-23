@@ -104,16 +104,49 @@ await check("execution trace grouping", async () => {
 
 await check("settings", async () => {
   const initial = await call("settings.get");
-  assert.deepEqual(initial, { revision: 0, locale: null, theme: null }, "settings should start empty");
+  const empty = {
+    trace_progress: null,
+    trace_verbosity: null,
+    trace_collapse_completed: null,
+    trace_auto_expand_failures: null,
+    trace_terminal_simple: null,
+    trace_stats: null,
+    trace_stats_tokens: null,
+    trace_phrases: null,
+  };
+  assert.deepEqual(initial, { revision: 0, locale: null, theme: null, ...empty }, "settings should start empty");
   const saved = await call("settings.update", {
-    patch: { locale: "en", theme: "dark" },
+    patch: {
+      locale: "en",
+      theme: "dark",
+      trace_verbosity: "conversation",
+      trace_stats: "title",
+      trace_stats_tokens: "speed",
+    },
     expected_revision: initial.revision,
   });
-  assert.deepEqual(saved, { revision: 1, locale: "en", theme: "dark" }, "settings should return the accepted view");
+  assert.deepEqual(
+    saved,
+    {
+      revision: 1,
+      locale: "en",
+      theme: "dark",
+      ...empty,
+      trace_verbosity: "conversation",
+      trace_stats: "title",
+      trace_stats_tokens: "speed",
+    },
+    "settings should return the accepted view",
+  );
   await assert.rejects(
     call("settings.update", { patch: { theme: "light" }, expected_revision: initial.revision }),
     (error: { code?: number }) => error.code === -32060,
     "a stale settings revision should be refused",
+  );
+  await assert.rejects(
+    call("settings.update", { patch: { trace_progress: "loud" }, expected_revision: saved.revision }),
+    (error: { code?: number }) => error.code === -32602,
+    "a malformed trace option should be refused",
   );
 });
 

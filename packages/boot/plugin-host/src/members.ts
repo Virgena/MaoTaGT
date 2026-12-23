@@ -77,11 +77,12 @@ export class Members {
     if (real === null) throw new HostError(`plugin ${plugin} has no entry at ${entry}`);
     if (this.loading.has(real)) throw new HostError(`plugin ${plugin} is already loading`);
     const wanted = pathToFileURL(real);
+    // A plugin entry may have been imported earlier as a library by a sibling.
+    // The tag gives every load its own module instance, so the entry's own
+    // `runPlugin` runs even when the bare path is already cached.
+    wanted.searchParams.set(RELOAD_TAG, plugin);
     const generation = this.generations.get(plugin) ?? 0;
-    if (generation > 0) {
-      wanted.searchParams.set(RELOAD_TAG, plugin);
-      wanted.searchParams.set(RELOAD_GEN, String(generation));
-    }
+    if (generation > 0) wanted.searchParams.set(RELOAD_GEN, String(generation));
 
     const member = newMember(plugin, real);
     this.current.set(plugin, member);

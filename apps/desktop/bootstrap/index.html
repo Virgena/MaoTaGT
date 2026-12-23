@@ -193,11 +193,7 @@
       };
 
       window.maotaShow = function (url) {
-        frame.onload = function () {
-          splash.style.display = "none";
-          frame.style.visibility = "visible";
-        };
-        frame.src = url;
+        window.location.href = url;
       };
 
       window.maotaFail = function (title, message, logPath) {

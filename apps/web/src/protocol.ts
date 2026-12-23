@@ -77,10 +77,29 @@ export interface ModelCatalogView {
 
 export type ThemePreference = "system" | "dark" | "light";
 
+export type TraceProgress = "draw" | "drawMonochrome" | "drawMonochromeNoIcon" | "off";
+export type TraceVerbosity = "verbose" | "compact" | "conversation";
+export type TraceStats = "off" | "title" | "progress" | "progressWithMessage";
+export type TraceStatsTokens = "count" | "speed";
+export type TracePhraseMode = "append" | "replace";
+
+export interface TracePhrases {
+  mode: TracePhraseMode;
+  phrases: string[];
+}
+
 export interface SettingsView {
   revision: number;
   locale: string | null;
   theme: ThemePreference | null;
+  trace_progress: TraceProgress | null;
+  trace_verbosity: TraceVerbosity | null;
+  trace_collapse_completed: boolean | null;
+  trace_auto_expand_failures: boolean | null;
+  trace_terminal_simple: boolean | null;
+  trace_stats: TraceStats | null;
+  trace_stats_tokens: TraceStatsTokens | null;
+  trace_phrases: TracePhrases | null;
 }
 
 export interface WorkspaceProjectView {

@@ -202,6 +202,11 @@ export function toolElapsed(tool: LiveTool, now = Date.now()): number | undefine
   return Math.max(0, (tool.endedAt ?? now) - tool.startedAt);
 }
 
+export function formatDuration(ms: number): string {
+  if (ms < 1000) return `${Math.max(0, Math.round(ms))}ms`;
+  return `${(ms / 1000).toFixed(1)}s`;
+}
+
 export function reasoningElapsed(turn: Pick<LiveTurn, "reasoningMs" | "reasoningStartedAt">, now = Date.now()): number {
   return turn.reasoningMs + (turn.reasoningStartedAt === undefined ? 0 : Math.max(0, now - turn.reasoningStartedAt));
 }

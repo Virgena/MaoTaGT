@@ -67,6 +67,15 @@ writeFileSync(
     `const definition = { provides: ["demo.twice"], injects: [], registrations: [], hostCalls: [], configKeys: [], methods: {} };\n` +
     `if (isPluginEntry(import.meta.url)) { runPlugin(definition); runPlugin(definition); }\n`,
 );
+const sharedEntry = plugin("shared", "demo.shared", bMethod);
+const consumerEntry = plugin("consumer", "demo.consumer", bMethod);
+writeFileSync(
+  consumerEntry,
+  `import ${JSON.stringify(pathToFileURL(sharedEntry).href)};\n` +
+    `import { isPluginEntry, runPlugin } from ${JSON.stringify(KIT)};\n` +
+    `const definition = { provides: ["demo.consumer"], injects: [], registrations: [], hostCalls: [], configKeys: [], methods: {} };\n` +
+    `if (isPluginEntry(import.meta.url)) runPlugin(definition);\n`,
+);
 
 function frameOf(value: unknown): Buffer {
   const body = Buffer.from(JSON.stringify(value), "utf8");
@@ -229,6 +238,19 @@ try {
   const twiceReply = await wire.reply(twice);
   assert.equal(twiceReply.error?.code, -32022);
   assert.match(String(twiceReply.error?.message), /started twice/);
+
+  const consumer = wire.control("$/host/load", { plugin: "consumer", entry: consumerEntry });
+  await wire.next((frame) => frame.method === "$/host/loading" && frame.params?.plugin === "consumer", "the consumer load notice");
+  assert.deepEqual((await wire.reply(consumer)).result, {}, "a plugin that imports another entry loads itself");
+  const shared = wire.control("$/host/load", { plugin: "shared", entry: sharedEntry });
+  await wire.next((frame) => frame.method === "$/host/loading" && frame.params?.plugin === "shared", "the shared load notice");
+  assert.deepEqual(
+    (await wire.reply(shared)).result,
+    {},
+    "an entry a sibling already imported still starts as a plugin of its own",
+  );
+  const sharedInit = wire.tagged("shared", "initialize", { protocol: 3, plugin_id: "shared", config: {} });
+  assert.deepEqual((await wire.reply(sharedInit)).result.provides, ["demo.shared"]);
 
   const kill = wire.control("$/host/kill", { plugin: "b" });
   const killed = await wire.next((frame) => frame.method === "$/host/exited" && frame.params?.plugin === "b", "the kill notice");

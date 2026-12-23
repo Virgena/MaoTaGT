@@ -14,10 +14,11 @@ const webRoot = fileURLToPath(new URL("./", import.meta.url));
 const repoRoot = fileURLToPath(new URL("../../", import.meta.url));
 const uiRoot = fileURLToPath(new URL("./ui/", import.meta.url));
 
-export default defineConfig({
+export default defineConfig(({ command }) => ({
+  base: command === "build" ? "./" : "/",
   plugins: [react()],
   root: uiRoot,
   build: { outDir: fileURLToPath(new URL("./dist/", import.meta.url)), emptyOutDir: true },
   resolve: { dedupe: ["react", "react-dom"] },
   server: { fs: { allow: [repoRoot, webRoot] } },
-});
+}));

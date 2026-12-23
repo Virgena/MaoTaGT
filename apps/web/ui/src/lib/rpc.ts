@@ -22,6 +22,17 @@ export class CallFailed extends Error {
 }
 
 export async function call<T>(method: string, params: Record<string, unknown> = {}): Promise<T> {
+  const desktop = desktopBridge();
+  if (desktop !== null) {
+    let payload: { result?: T; error?: RpcFailure };
+    try {
+      payload = JSON.parse(await desktop.Rpc(method, JSON.stringify(params))) as { result?: T; error?: RpcFailure };
+    } catch {
+      throw new CallFailed(-32703, "the host did not answer");
+    }
+    if (payload.error) throw new CallFailed(payload.error.code, payload.error.message);
+    return payload.result as T;
+  }
   const response = await fetch("/rpc", {
     method: "POST",
     headers: { "content-type": "application/json" },
@@ -33,7 +44,50 @@ export async function call<T>(method: string, params: Record<string, unknown> = 
   return payload.result as T;
 }
 
+interface DesktopBridge {
+  Rpc(method: string, params: string): Promise<string>;
+}
+
+interface DesktopRuntime {
+  EventsOn(name: string, callback: (...data: unknown[]) => void): () => void;
+}
+
+function desktopBridge(): DesktopBridge | null {
+  const scope = globalThis as unknown as {
+    go?: { main?: { App?: { Rpc?: unknown } } };
+  };
+  const app = scope.go?.main?.App;
+  return typeof app?.Rpc === "function" ? (app as DesktopBridge) : null;
+}
+
+function desktopRuntime(): DesktopRuntime | null {
+  const scope = globalThis as unknown as { runtime?: { EventsOn?: unknown } };
+  const runtime = scope.runtime;
+  return typeof runtime?.EventsOn === "function" ? (runtime as DesktopRuntime) : null;
+}
+
 export function subscribe(onEvent: (event: HostEvent) => void, onReconnect: () => void): () => void {
+  const desktop = desktopBridge();
+  const runtime = desktop !== null ? desktopRuntime() : null;
+  if (runtime !== null) {
+    let opened = false;
+    const offEvent = runtime.EventsOn("maota:event", (raw) => {
+      if (typeof raw !== "string") return;
+      try {
+        onEvent(JSON.parse(raw) as HostEvent);
+      } catch {
+      }
+    });
+    const offStream = runtime.EventsOn("maota:stream", (state) => {
+      if (state !== "open") return;
+      if (opened) onReconnect();
+      opened = true;
+    });
+    return () => {
+      offEvent();
+      offStream();
+    };
+  }
   const source = new EventSource("/events");
   let opened = false;
   source.onopen = () => {

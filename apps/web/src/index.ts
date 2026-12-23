@@ -66,8 +66,13 @@ function messageOf(error: unknown): string {
 
 function url(): string {
   const address = server.address();
+  if (typeof address === "string") return address;
   const port = typeof address === "object" && address !== null ? address.port : settings.port;
   return `http://${settings.host}:${port}`;
+}
+
+function desktopPipe(): string {
+  return process.env.MAOTA_WEB_PIPE?.trim() ?? "";
 }
 
 /// The words every plugin contributed, asked of the i18n store when there is
@@ -269,15 +274,23 @@ export const definition: Definition = {
     capabilities = wiring.capabilities ?? {};
     channel = wiring.channel;
     await bridge.open();
+    const pipe = desktopPipe();
     await new Promise<void>((resolve) => {
       server.once("error", () => resolve());
-      server.listen(settings.port, settings.host, resolve);
+      if (pipe !== "") server.listen(pipe, resolve);
+      else server.listen(settings.port, settings.host, resolve);
     });
     if (!server.listening) {
-      wiring.channel.log("warn", `web: could not listen on ${settings.host}:${settings.port}`);
+      wiring.channel.log(
+        "warn",
+        pipe !== ""
+          ? `web: could not listen on pipe ${pipe}`
+          : `web: could not listen on ${settings.host}:${settings.port}`,
+      );
       return;
     }
     wiring.channel.log("info", `MaoTa web: ${url()}`);
+    if (pipe !== "") return;
 
     const ssh = process.env.SSH_CONNECTION !== undefined || process.env.SSH_TTY !== undefined;
     if (!settings.open || ssh || (dev === null && !existsSync(join(DIST, "index.html")))) return;

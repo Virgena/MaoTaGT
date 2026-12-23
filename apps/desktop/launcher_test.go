@@ -12,11 +12,11 @@ import (
 )
 
 func TestResolveDataDirPrefersExplicitHome(t *testing.T) {
-	if got := resolveDataDir(`D:\maota-home`, `C:\Users\me\AppData\Roaming`, `C:\app`); got != `D:\maota-home` {
+	if got := resolveDataDir(`D:\maota-home`, `C:\Users\me`, `C:\app`); got != `D:\maota-home` {
 		t.Fatalf("explicit home ignored: %s", got)
 	}
-	if got := resolveDataDir("", `C:\Users\me\AppData\Roaming`, `C:\app`); got != filepath.Join(`C:\Users\me\AppData\Roaming`, "MaoTa") {
-		t.Fatalf("appdata home: %s", got)
+	if got := resolveDataDir("", `C:\Users\me`, `C:\app`); got != filepath.Join(`C:\Users\me`, ".maota") {
+		t.Fatalf("user home: %s", got)
 	}
 	if got := resolveDataDir("", "", `C:\app`); got != filepath.Join(`C:\app`, ".maota") {
 		t.Fatalf("fallback home: %s", got)

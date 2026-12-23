@@ -6,8 +6,6 @@ import (
 	"fmt"
 	"io"
 	"log"
-	"net"
-	"net/http"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -21,8 +19,7 @@ import (
 )
 
 const (
-	webAddr      = "127.0.0.1:8341"
-	webURL       = "http://127.0.0.1:8341/"
+	desktopURL   = "/ui/index.html"
 	readyTimeout = 90 * time.Second
 	pollInterval = 400 * time.Millisecond
 	killTimeout  = 3 * time.Second
@@ -33,12 +30,14 @@ type launcher struct {
 	ctx     context.Context
 	dir     string
 	home    string
+	pipe    string
 	node    string
 	logger  *log.Logger
 	logPath string
 
 	mu       sync.Mutex
 	cmd      *exec.Cmd
+	job      *processJob
 	ring     []string
 	exited   chan error
 	pending  []string
@@ -53,6 +52,7 @@ func newLauncher(ctx context.Context, dir, home, node, logPath string, logger *l
 		ctx:     ctx,
 		dir:     dir,
 		home:    home,
+		pipe:    fmt.Sprintf(`\\.\pipe\maota-%d-%d`, os.Getpid(), time.Now().UnixNano()),
 		node:    node,
 		logger:  logger,
 		logPath: logPath,
@@ -145,18 +145,6 @@ func (l *launcher) run() {
 func (l *launcher) frame(attempt int) bool {
 	l.status("正在检查运行环境…")
 
-	if l.portOpen() {
-		if l.speaksMaoTa() {
-			l.navigate()
-			return false
-		}
-		l.fail(
-			"端口 8341 已被占用",
-			"别的程序占着 MaoTa 要用的端口。关掉那个程序，再重新打开 MaoTa。",
-		)
-		return false
-	}
-
 	entry := filepath.Join(l.dir, "apps", "cli", "lib", "index.js")
 	if _, err := os.Stat(entry); err != nil {
 		l.fail("缺少程序文件", "没有找到 apps\\cli\\lib\\index.js。请先解压整个文件夹，再双击 maota.exe。")
@@ -178,6 +166,7 @@ func (l *launcher) frame(attempt int) bool {
 	cmd.Env = append(os.Environ(),
 		"NODE_ENV=production",
 		"MAOTA_HOME="+l.home,
+		"MAOTA_WEB_PIPE="+l.pipe,
 		"PATH="+filepath.Dir(l.node)+string(os.PathListSeparator)+os.Getenv("PATH"),
 	)
 
@@ -189,17 +178,30 @@ func (l *launcher) frame(attempt int) bool {
 	}
 
 	l.status("正在启动插件宿主…")
+	job, jobErr := newKillOnCloseJob()
+	if jobErr != nil {
+		l.remember("job: " + jobErr.Error())
+	}
 	if err := cmd.Start(); err != nil {
+		if job != nil {
+			job.close()
+		}
 		l.fail("启动失败", err.Error())
 		return false
+	}
+	if err := job.assign(cmd.Process.Pid); err != nil {
+		l.remember("job assign: " + err.Error())
 	}
 
 	l.mu.Lock()
 	l.cmd = cmd
+	l.job = job
 	l.gone = false
 	stopped := l.stopped
 	l.mu.Unlock()
 	if stopped {
+		_ = job.terminate()
+		job.close()
 		if err := l.killer(cmd.Process.Pid); err != nil {
 			l.logger.Println("taskkill:", err)
 		}
@@ -213,7 +215,14 @@ func (l *launcher) frame(attempt int) bool {
 		if l.cmd == cmd {
 			l.cmd = nil
 		}
+		finished := l.job
+		if l.job == job {
+			l.job = nil
+		}
 		l.mu.Unlock()
+		if finished == job {
+			job.close()
+		}
 		l.remember(fmt.Sprintf("host 退出：%v", waitErr))
 		select {
 		case l.exited <- waitErr:
@@ -223,7 +232,7 @@ func (l *launcher) frame(attempt int) bool {
 
 	deadline := time.Now().Add(readyTimeout)
 	for time.Now().Before(deadline) {
-		if l.portOpen() {
+		if pipeReady(l.pipe) {
 			l.status("已就绪，正在打开界面…")
 			l.navigate()
 			return false
@@ -296,30 +305,7 @@ func (l *launcher) drain(reader io.Reader) {
 }
 
 func (l *launcher) navigate() {
-	l.exec(fmt.Sprintf("window.maotaShow(%s)", js(webURL)))
-}
-
-func (l *launcher) portOpen() bool {
-	conn, err := net.DialTimeout("tcp", webAddr, 300*time.Millisecond)
-	if err != nil {
-		return false
-	}
-	_ = conn.Close()
-	return true
-}
-
-func (l *launcher) speaksMaoTa() bool {
-	client := &http.Client{Timeout: 1200 * time.Millisecond}
-	response, err := client.Get(webURL)
-	if err != nil {
-		return false
-	}
-	defer response.Body.Close()
-	body, err := io.ReadAll(io.LimitReader(response.Body, 64*1024))
-	if err != nil {
-		return false
-	}
-	return strings.Contains(string(body), "MaoTa") || strings.Contains(string(body), "maota")
+	l.exec(fmt.Sprintf("window.maotaShow(%s)", js(desktopURL)))
 }
 
 func (l *launcher) stop() {
@@ -331,23 +317,36 @@ func (l *launcher) stop() {
 	l.stopped = true
 	cmd := l.cmd
 	gone := l.gone
+	job := l.job
+	l.job = nil
 	l.mu.Unlock()
-	if !needsKill(cmd, gone) {
+	if job != nil {
+		if err := job.terminate(); err != nil {
+			l.logger.Println("job terminate:", err)
+		}
+		job.close()
+	}
+	if needsKill(cmd, gone) {
+		kill := l.killer
+		if kill == nil {
+			kill = killTree
+		}
+		if err := kill(cmd.Process.Pid); err != nil {
+			l.logger.Println("taskkill:", err)
+		}
+	}
+	if job == nil {
 		return
-	}
-	kill := l.killer
-	if kill == nil {
-		kill = killTree
-	}
-	if err := kill(cmd.Process.Pid); err != nil {
-		l.logger.Println("taskkill:", err)
 	}
 	deadline := time.Now().Add(killTimeout)
 	for time.Now().Before(deadline) {
-		if !l.portOpen() {
+		l.mu.Lock()
+		finished := l.gone
+		l.mu.Unlock()
+		if finished {
 			return
 		}
-		time.Sleep(100 * time.Millisecond)
+		time.Sleep(50 * time.Millisecond)
 	}
-	l.logger.Println("port still open after shutdown:", webAddr)
+	l.logger.Println("host still running after shutdown")
 }

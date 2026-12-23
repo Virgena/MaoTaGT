@@ -17,12 +17,12 @@ func appDir() string {
 	return filepath.Dir(exe)
 }
 
-func resolveDataDir(maotaHome, appData, dir string) string {
+func resolveDataDir(maotaHome, userHome, dir string) string {
 	if strings.TrimSpace(maotaHome) != "" {
 		return maotaHome
 	}
-	if strings.TrimSpace(appData) != "" {
-		return filepath.Join(appData, "MaoTa")
+	if strings.TrimSpace(userHome) != "" {
+		return filepath.Join(userHome, ".maota")
 	}
 	return filepath.Join(dir, ".maota")
 }

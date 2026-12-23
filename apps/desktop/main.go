@@ -9,6 +9,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"sync"
 	"time"
 
 	"github.com/wailsapp/wails/v2"
@@ -24,17 +25,20 @@ var embedded embed.FS
 var version = "0.0.0"
 
 type App struct {
-	ctx      context.Context
-	launcher *launcher
-	domReady chan struct{}
-	logger   *log.Logger
-	tray     *tray
+	ctx        context.Context
+	launcher   *launcher
+	domReady   chan struct{}
+	logger     *log.Logger
+	tray       *tray
+	stopEvents chan struct{}
+	stopOnce   sync.Once
 }
 
 func (a *App) startup(ctx context.Context) {
 	a.ctx = ctx
 	if a.launcher != nil {
 		a.launcher.ctx = ctx
+		go a.watchEvents()
 		go a.launcher.run()
 	}
 	a.tray = newTray(a.reveal, a.quit, a.logger)
@@ -43,6 +47,49 @@ func (a *App) startup(ctx context.Context) {
 		time.Sleep(150 * time.Millisecond)
 		a.reveal()
 	}()
+}
+
+func (a *App) Rpc(method string, params string) (string, error) {
+	if a.launcher == nil {
+		return "", fmt.Errorf("MaoTa is not ready")
+	}
+	return a.launcher.rpc(method, params)
+}
+
+func (a *App) watchEvents() {
+	if a.launcher == nil {
+		return
+	}
+	for {
+		select {
+		case <-a.stopEvents:
+			return
+		default:
+		}
+		connected := false
+		streamEvents(
+			a.launcher.pipe,
+			func() {
+				connected = true
+				if a.ctx != nil {
+					runtime.EventsEmit(a.ctx, "maota:stream", "open")
+				}
+			},
+			func(data string) {
+				if a.ctx != nil {
+					runtime.EventsEmit(a.ctx, "maota:event", data)
+				}
+			},
+		)
+		if connected && a.ctx != nil {
+			runtime.EventsEmit(a.ctx, "maota:stream", "closed")
+		}
+		select {
+		case <-a.stopEvents:
+			return
+		case <-time.After(300 * time.Millisecond):
+		}
+	}
 }
 
 func (a *App) ready(ctx context.Context) {
@@ -76,6 +123,11 @@ func (a *App) quit() {
 }
 
 func (a *App) shutdown(ctx context.Context) {
+	a.stopOnce.Do(func() {
+		if a.stopEvents != nil {
+			close(a.stopEvents)
+		}
+	})
 	if a.tray != nil {
 		a.tray.stop()
 	}
@@ -104,8 +156,12 @@ func openLog(cache string) (string, *os.File, error) {
 }
 
 func main() {
+	if !holdSingleInstance(nil) {
+		return
+	}
 	dir := appDir()
-	home := ensureDir(resolveDataDir(os.Getenv("MAOTA_HOME"), os.Getenv("APPDATA"), dir), filepath.Join(dir, ".maota"))
+	userHome, _ := os.UserHomeDir()
+	home := ensureDir(resolveDataDir(os.Getenv("MAOTA_HOME"), userHome, dir), filepath.Join(dir, ".maota"))
 	cache := ensureDir(resolveCacheDir(os.Getenv("LOCALAPPDATA"), dir), filepath.Join(dir, ".cache"))
 
 	logPath, logFile, logErr := openLog(cache)
@@ -116,7 +172,7 @@ func main() {
 	logger := log.New(log.Writer(), "", log.LstdFlags)
 	logger.Println("MaoTa desktop", version)
 	logger.Println("dir:", dir, "home:", home, "cache:", cache, "log:", logPath)
-	logger.Println("data dir from env:", os.Getenv("MAOTA_HOME"), "appdata:", os.Getenv("APPDATA"))
+	logger.Println("data dir from env:", os.Getenv("MAOTA_HOME"), "user home:", userHome)
 
 	node := pickNode(os.Getenv("MAOTA_NODE"), dir, exec.LookPath)
 	logger.Println("node:", node)
@@ -126,7 +182,11 @@ func main() {
 		logger.Fatal(err)
 	}
 
-	app := &App{domReady: make(chan struct{}), logger: logger}
+	app := &App{
+		domReady:   make(chan struct{}),
+		logger:     logger,
+		stopEvents: make(chan struct{}),
+	}
 	app.launcher = newLauncher(context.Background(), dir, home, node, logPath, logger)
 
 	err = wails.Run(&options.App{
@@ -138,6 +198,7 @@ func main() {
 		AssetServer: &assetserver.Options{
 			Assets: assets,
 		},
+		Bind:              []interface{}{app},
 		OnStartup:         app.startup,
 		OnDomReady:        app.ready,
 		OnShutdown:        app.shutdown,

@@ -13,6 +13,7 @@ import { useSidebarWidth } from "./useSidebarWidth.ts";
 import { describe } from "./lib/errors.ts";
 import { adoptCatalog, setLang } from "./lib/i18n.ts";
 import { reasoningFallback } from "./thinking.ts";
+import { tracePrefs } from "./tracePrefs.ts";
 import {
   call,
   type AppInfo,
@@ -65,6 +66,7 @@ export function App() {
   const archived = workspace.archived_sessions;
   const theme = settings.theme ?? "system";
   const language = settings.locale ?? info?.i18n?.locale ?? "system";
+  const trace = useMemo(() => tracePrefs(settings), [settings]);
   const reportFailure = useCallback((session: string, message: string): void => {
     setFailure({ session, text: message });
   }, []);
@@ -468,6 +470,7 @@ export function App() {
         context={context}
         onCompact={() => void compactNow()}
         spawned={spawned}
+        trace={trace}
         palette={palette}
         onPalette={setPalette}
         onNew={newChat}
@@ -489,8 +492,10 @@ export function App() {
         info={info}
         theme={theme}
         locale={language}
+        trace={trace}
         onTheme={(next) => void updateSettings({ theme: next })}
         onLanguage={(next) => void updateSettings({ locale: next })}
+        onTrace={(patch) => void updateSettings(patch)}
         onModels={(models) => {
           setInfo((current) => current === null ? current : { ...current, models });
         }}
