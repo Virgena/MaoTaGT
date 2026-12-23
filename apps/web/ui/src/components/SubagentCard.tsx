@@ -48,10 +48,11 @@ function ChildSession({ id, cwd }: { id: string; cwd: string }) {
 
   if (failure !== null) return <div className="subagent-note">{failure}</div>;
   if (file === null) return <div className="subagent-note">{t("subagentLoading")}</div>;
-  if (file.messages.length === 0) return <div className="subagent-note">{t("subagentEmpty")}</div>;
+  const messages = file.timeline ?? file.messages;
+  if (messages.length === 0) return <div className="subagent-note">{t("subagentEmpty")}</div>;
   return (
     <div className="subagent-transcript">
-      {file.messages.map((message, index) => (
+      {messages.map((message, index) => (
         <MessageItem key={index} message={message} />
       ))}
     </div>

@@ -53,4 +53,72 @@ export function checkCompaction(root: string, limits: Limits, problems: string[]
   if (committed.compactions[0]?.archive === undefined || !existsSync(committed.compactions[0].archive.path)) {
     problems.push("a compaction archive was not written");
   }
+  const restoredTimeline = committed.timeline ?? [];
+  if (
+    restoredTimeline.length !== 2 ||
+    restoredTimeline[0]?.content !== "old" ||
+    restoredTimeline[1]?.source?.kind !== "compact" ||
+    restoredTimeline[1]?.source?.saved_chars !== 600
+  ) {
+    problems.push(`a folded session restored the timeline as ${JSON.stringify(restoredTimeline)}`);
+  }
+
+  const note = (id: string, folded: number) => ({
+    role: "user",
+    name: "compact",
+    content: `note ${id}`,
+    source: { kind: "compact", id, folded, trigger: "manual" },
+  });
+  const firstArchive = [{ role: "user", content: "q1" }, { role: "assistant", content: "a1" }];
+  const firstRecord = {
+    id: "chain-one",
+    at: new Date().toISOString(),
+    trigger: "manual",
+    kind: "summary",
+    status: "committed",
+    folded: 2,
+    chars_before: 400,
+    chars_after: 200,
+    artifacts: [],
+  };
+  save(root, { id: "chain", cwd: "E:\\proj", messages: firstArchive }, limits);
+  commitCompaction(
+    root,
+    {
+      id: "chain",
+      cwd: "E:\\proj",
+      messages: [note("chain-one", 2), { role: "user", content: "q2" }, { role: "assistant", content: "a2" }],
+      record: firstRecord,
+      archive: { messages: firstArchive },
+    },
+    limits,
+  );
+  save(
+    root,
+    {
+      id: "chain",
+      cwd: "E:\\proj",
+      messages: [note("chain-one", 2), { role: "user", content: "q2" }, { role: "assistant", content: "a2" }, { role: "user", content: "q3" }],
+    },
+    limits,
+  );
+  commitCompaction(
+    root,
+    {
+      id: "chain",
+      cwd: "E:\\proj",
+      messages: [note("chain-two", 3), { role: "user", content: "q3" }],
+      record: { ...firstRecord, id: "chain-two", folded: 3, chars_before: 900, chars_after: 300 },
+      archive: {
+        messages: [note("chain-one", 2), { role: "user", content: "q2" }, { role: "assistant", content: "a2" }],
+      },
+    },
+    limits,
+  );
+  const chain = (load(root, "chain", "E:\\proj", limits).timeline ?? []).map((message) =>
+    message.source?.kind === "compact" ? `[${message.source.id}:${message.source.saved_chars ?? 0}]` : message.content
+  );
+  if (chain.join("|") !== "q1|a1|[chain-one:200]|q2|a2|[chain-two:600]|q3") {
+    problems.push(`a twice-folded session restored the timeline as ${chain.join("|")}`);
+  }
 }

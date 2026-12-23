@@ -50,6 +50,46 @@ interface Jump {
 const FOCUSABLE =
   'button:not(:disabled), input:not(:disabled), select:not(:disabled), textarea:not(:disabled), a[href], [tabindex]:not([tabindex="-1"])';
 
+function MaxStepsInput({
+  value,
+  onCommit,
+}: {
+  value: number | null;
+  onCommit: (steps: number | null) => void;
+}) {
+  const t = useT();
+  const [text, setText] = useState(value === null ? "" : String(value));
+  useEffect(() => {
+    setText(value === null ? "" : String(value));
+  }, [value]);
+  const commit = (): void => {
+    const trimmed = text.trim();
+    if (trimmed === "") {
+      onCommit(null);
+      return;
+    }
+    const parsed = Number(trimmed);
+    if (Number.isInteger(parsed) && parsed > 0) onCommit(parsed);
+    else setText(value === null ? "" : String(value));
+  };
+  return (
+    <input
+      type="number"
+      min={1}
+      step={1}
+      className="settings-number"
+      value={text}
+      placeholder="50"
+      aria-label={t("maxSteps")}
+      onChange={(event) => setText(event.target.value)}
+      onBlur={commit}
+      onKeyDown={(event) => {
+        if (event.key === "Enter") event.currentTarget.blur();
+      }}
+    />
+  );
+}
+
 export function SettingsView({
   open,
   requestedSection,
@@ -57,9 +97,11 @@ export function SettingsView({
   theme,
   locale,
   trace,
+  maxSteps,
   onTheme,
   onLanguage,
   onTrace,
+  onMaxSteps,
   onModels,
   onSectionHandled,
   onClose,
@@ -70,9 +112,11 @@ export function SettingsView({
   theme: string;
   locale: string;
   trace: TracePrefs;
+  maxSteps: number | null;
   onTheme: (theme: ThemePreference) => void;
   onLanguage: (locale: string) => void;
   onTrace: (patch: TracePatch) => void;
+  onMaxSteps: (steps: number | null) => void;
   onModels: (models: NonNullable<AppInfo["models"]>) => void;
   onSectionHandled?: () => void;
   onClose: () => void;
@@ -135,8 +179,18 @@ export function SettingsView({
             />
           ),
         },
+        {
+          id: "maxSteps",
+          name: t("maxSteps"),
+          label: t("maxSteps"),
+          note: t("maxStepsNote"),
+          control: <MaxStepsInput value={maxSteps} onCommit={onMaxSteps} />,
+        },
       ],
-      nav: [{ id: "language", label: t("language"), note: t("languageNote") }],
+      nav: [
+        { id: "language", label: t("language"), note: t("languageNote") },
+        { id: "maxSteps", label: t("maxSteps"), note: t("maxStepsNote") },
+      ],
     },
     {
       id: "appearance",

@@ -11,7 +11,7 @@ import type { Approval, HostEvent, SessionMessage, SessionSummary } from "../lib
 import type { TracePrefs } from "../tracePrefs.ts";
 import { ApprovalCard } from "./ApprovalCard.tsx";
 import { ExecutionTrace } from "./ExecutionTrace.tsx";
-import { Markdown, MessageItem } from "./MessageItem.tsx";
+import { Markdown, MessageItem, isMaxStepsNote } from "./MessageItem.tsx";
 import { WorkingIndicator } from "./TraceFlow.tsx";
 
 export type { LiveSubagent, LiveTool, LiveTurn } from "../execution.ts";
@@ -166,6 +166,8 @@ export function MessageList({
   cwd,
   trace,
   onAnswer,
+  onContinue,
+  continuing,
 }: {
   messages: SessionMessage[];
   pending: string | null;
@@ -175,10 +177,13 @@ export function MessageList({
   cwd: string;
   trace: TracePrefs;
   onAnswer: (id: string, decision: "allow" | "deny") => void;
+  onContinue?: () => void;
+  continuing?: boolean;
 }) {
   const box = useRef<HTMLDivElement | null>(null);
   const stick = useRef(true);
   const blocks = useMemo(() => transcriptBlocks(messages), [messages]);
+  const lastBlock = blocks.at(-1);
 
   const loose = approvals.filter((approval) => approval.call_id === undefined || approval.call_id === "");
 
@@ -199,7 +204,21 @@ export function MessageList({
       <div className="messages-column">
         {blocks.map((block) => {
           if (block.kind === "message") {
-            return <MessageItem key={block.key} message={block.message} spawned={spawned} />;
+            const canContinue =
+              block === lastBlock &&
+              live === null &&
+              pending === null &&
+              continuing !== true &&
+              isMaxStepsNote(block.message);
+            return (
+              <MessageItem
+                key={block.key}
+                message={block.message}
+                spawned={spawned}
+                canContinue={canContinue}
+                onContinue={onContinue}
+              />
+            );
           }
           if (block.kind === "assistant") {
             return (

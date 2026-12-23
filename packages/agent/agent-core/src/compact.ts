@@ -109,6 +109,7 @@ export function continueNote(steps: number): Message {
     content:
       `This turn stopped at its step ceiling (${steps} model calls) with the work unfinished. ` +
       "Continue from here: everything above is still in force.",
+    source: { kind: "max-steps", steps },
   };
 }
 

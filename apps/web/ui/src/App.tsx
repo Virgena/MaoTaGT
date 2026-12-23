@@ -51,6 +51,7 @@ export function App() {
   const [approvals, setApprovals] = useState<Approval[]>([]);
   const [lives, setLives] = useState<Record<string, LiveTurn>>({});
   const [spawned, setSpawned] = useState<Record<string, SessionSummary[]>>({});
+  const [continuing, setContinuing] = useState<string | null>(null);
   const activeRef = useRef(active);
   const turns = useRef(new Map<string, string>());
   const loadSeq = useRef(0);
@@ -124,7 +125,7 @@ export function App() {
       const pending = pendingThinking.current.get(id);
       if (pending !== undefined) setThinking(pending);
       else if (thinkingVersion.current === thinkingAtLoad) setThinking(file.thinking ?? "off");
-      setMessages(file.messages ?? []);
+      setMessages(file.timeline ?? file.messages ?? []);
       void loadContext(id, cwd);
     } catch (error) {
       if (seq !== loadSeq.current) return;
@@ -274,6 +275,7 @@ export function App() {
           input: text,
           thinking,
           ...(modelRoute === null ? {} : { route: modelRoute }),
+          ...(settings.max_steps === null ? {} : { max_steps: settings.max_steps }),
         });
         turns.current.set(reply.turn_id, at.id);
         drafts.current.delete(at.id);
@@ -282,7 +284,31 @@ export function App() {
         setFailure({ session: at.id, text: describe(error) });
       }
     },
-    [modelRoute, thinking, turns],
+    [modelRoute, settings.max_steps, thinking, turns],
+  );
+
+  const continueTurn = useCallback(
+    async (): Promise<void> => {
+      const current = activeRef.current;
+      if (current === null) return;
+      setFailure(null);
+      setContinuing(current.id);
+      try {
+        const reply = await call<{ turn_id: string }>("chat.continue", {
+          session_id: current.id,
+          cwd: current.cwd,
+          thinking,
+          ...(modelRoute === null ? {} : { route: modelRoute }),
+          ...(settings.max_steps === null ? {} : { max_steps: settings.max_steps }),
+        });
+        turns.current.set(reply.turn_id, current.id);
+      } catch (error) {
+        setFailure({ session: current.id, text: describe(error) });
+      } finally {
+        setContinuing(null);
+      }
+    },
+    [modelRoute, settings.max_steps, thinking, turns],
   );
 
   const submit = useCallback(
@@ -485,6 +511,8 @@ export function App() {
         onAnswer={(id, decision) => void answer(id, decision)}
         onSend={submit}
         onCancel={() => void cancel()}
+        onContinue={() => void continueTurn()}
+        continuing={continuing === active?.id}
       />
       <SettingsView
         open={settingsOpen}
@@ -496,6 +524,8 @@ export function App() {
         onTheme={(next) => void updateSettings({ theme: next })}
         onLanguage={(next) => void updateSettings({ locale: next })}
         onTrace={(patch) => void updateSettings(patch)}
+        maxSteps={settings.max_steps}
+        onMaxSteps={(value) => void updateSettings({ max_steps: value })}
         onModels={(models) => {
           setInfo((current) => current === null ? current : { ...current, models });
         }}

@@ -71,7 +71,7 @@ An `origin` that is not an object, or whose `parent_session_id` is missing, is r
 
 | Key | Default | Meaning |
 |---|---|---|
-| `max_steps` | `8` | How many model calls one turn may make. |
+| `max_steps` | `50` | How many model calls one turn may make. A caller that passes `max_steps` to `run` overrides it for that turn. |
 | `max_parallel_tools` | `4` | How many safe tool calls one batch may run at once. |
 | `compact_after_chars` | `120000` | When the text a turn would send passes this, the messages older than the newest `compact_keep_messages` are folded into one note. |
 | `compact_keep_messages` | `12` | How many of the newest messages stay whole. |
@@ -144,7 +144,7 @@ A child run reaches every one of those points but two: `UserPromptSubmit` and `S
 
 ### One turn
 
-`run` lists the tools, loads the stored session, appends the new input when it is not empty, appends the catalog note when the catalog differs from the last one the history carries, folds a history that has grown past `compact_after_chars`, and saves that history before the first model call, so a turn that dies mid flight still leaves a session behind. A fold replaces everything older than the newest `compact_keep_messages` messages with one note whose source is `{ kind: "compact", folded }`, written by a single non-streaming `chat` call, and a fold that cannot be written leaves the history alone rather than losing the turn. It then builds one message array, the system prompt first and the history after it, and runs the loop. When the loop returns, the same array without the system message is saved again together with the turn's title. A turn that reached `max_steps` stores a note saying so, so the next turn continues instead of starting over, and a model call that failed for good, after the gateway has spent the retries `@maota/api` owns, ends the run as `model_error` with what the turn already had still saved.
+`run` lists the tools, loads the stored session, appends the new input when it is not empty, appends the catalog note when the catalog differs from the last one the history carries, folds a history that has grown past `compact_after_chars`, and saves that history before the first model call, so a turn that dies mid flight still leaves a session behind. A fold replaces everything older than the newest `compact_keep_messages` messages with one note whose source is `{ kind: "compact", folded }`, written by a single non-streaming `chat` call, and a fold that cannot be written leaves the history alone rather than losing the turn. It then builds one message array, the system prompt first and the history after it, and runs the loop. When the loop returns, the same array without the system message is saved again together with the turn's title. A turn that reached `max_steps` stores a note saying so, with source `{ kind: "max-steps", steps }`, so the next turn continues instead of starting over, and a model call that failed for good, after the gateway has spent the retries `@maota/api` owns, ends the run as `model_error` with what the turn already had still saved.
 
 Before the session is even read, the prompt is offered to the hooks, and a refusal there ends the turn with nothing stored and no model call. Text a hook contributes lands in the array as a user message named `hook:<name>`: after the history and before the first step for a prompt, and right after the results it belongs to for a tool point.
 

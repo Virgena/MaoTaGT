@@ -4,6 +4,7 @@ import { CallError, isPluginEntry, runPlugin, type Definition } from "@maota/plu
 import {
   emptySettings,
   readLocale,
+  readMaxSteps,
   readSettingsFile,
   readSettingsFileAt,
   readSwitch,
@@ -35,6 +36,7 @@ function patchOf(current: SettingsView, raw: unknown): SettingsView {
     revision: current.revision,
     locale: "locale" in patch ? readLocale(patch.locale, current.locale) : current.locale,
     theme: "theme" in patch ? readTheme(patch.theme, current.theme) : current.theme,
+    max_steps: "max_steps" in patch ? readMaxSteps(patch.max_steps, current.max_steps) : current.max_steps,
     trace_progress: "trace_progress" in patch ? readTraceProgress(patch.trace_progress, current.trace_progress) : current.trace_progress,
     trace_verbosity: "trace_verbosity" in patch ? readTraceVerbosity(patch.trace_verbosity, current.trace_verbosity) : current.trace_verbosity,
     trace_collapse_completed: "trace_collapse_completed" in patch
@@ -66,6 +68,13 @@ function selfCheck(): string[] {
   if (readLocale("zh-CN", null) !== "zh-CN") problems.push("a locale was not kept");
   if (readLocale("system", null) !== "system") problems.push("system locale was not kept");
   if (readTheme("dark", null) !== "dark") problems.push("a theme was not kept");
+  if (readMaxSteps(50, null) !== 50) problems.push("a step limit was not kept");
+  if (readMaxSteps(null, null) !== null) problems.push("an absent step limit should stay absent");
+  try {
+    readMaxSteps(0, null);
+    problems.push("a zero step limit was accepted");
+  } catch {
+  }
   if (readTraceProgress("off", null) !== "off") problems.push("a trace progress mode was not kept");
   if (readTraceVerbosity("conversation", null) !== "conversation") problems.push("a trace verbosity was not kept");
   if (readTraceStats("progress", null) !== "progress") problems.push("a trace stats mode was not kept");

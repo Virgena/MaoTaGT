@@ -25,6 +25,8 @@ export function ChatView({
   onAnswer,
   onSend,
   onCancel,
+  onContinue,
+  continuing,
 }: {
   info: AppInfo | null;
   kernelError: string | null;
@@ -45,6 +47,8 @@ export function ChatView({
   onAnswer: (id: string, decision: "allow" | "deny") => void;
   onSend: (text: string) => void;
   onCancel: () => void;
+  onContinue?: () => void;
+  continuing?: boolean;
 }) {
   const t = useT();
   const idle = messages.length === 0 && pending === null && live === null;
@@ -102,6 +106,8 @@ export function ChatView({
             cwd={session?.cwd ?? ""}
             trace={trace}
             onAnswer={onAnswer}
+            onContinue={onContinue}
+            continuing={continuing}
           />
           {failure === null ? null : (
             <div className="banner banner-error">

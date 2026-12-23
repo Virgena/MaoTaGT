@@ -34,6 +34,7 @@ try {
     revision: 0,
     locale: null,
     theme: null,
+    max_steps: null,
     trace_progress: null,
     trace_verbosity: null,
     trace_collapse_completed: null,
@@ -44,8 +45,8 @@ try {
     trace_phrases: null,
   };
   assert.deepEqual(definition.methods.get?.({}, call), empty);
-  const first = await definition.methods.update?.({ patch: { locale: "zh-CN", theme: "dark" }, expected_revision: 0 }, call);
-  assert.deepEqual(first, { ...empty, revision: 1, locale: "zh-CN", theme: "dark" });
+  const first = await definition.methods.update?.({ patch: { locale: "zh-CN", theme: "dark", max_steps: 30 }, expected_revision: 0 }, call);
+  assert.deepEqual(first, { ...empty, revision: 1, locale: "zh-CN", theme: "dark", max_steps: 30 });
   assert.deepEqual(JSON.parse(readFileSync(file, "utf8")), { schema_version: 1, ...first });
   assert.deepEqual(published[0], ["settings.changed", first]);
   const traced = await definition.methods.update?.({
@@ -66,6 +67,7 @@ try {
     revision: 2,
     locale: "zh-CN",
     theme: "dark",
+    max_steps: 30,
     trace_progress: "drawMonochrome",
     trace_verbosity: "conversation",
     trace_collapse_completed: false,
@@ -81,6 +83,7 @@ try {
     (error: unknown) => (error as { code?: number }).code === SETTINGS_FAILURE.conflict,
   );
   await assert.rejects(Promise.resolve(definition.methods.update?.({ patch: { locale: "bad locale" } }, call)), /locale/);
+  await assert.rejects(Promise.resolve(definition.methods.update?.({ patch: { max_steps: 0 } }, call)), /max_steps/);
   await assert.rejects(Promise.resolve(definition.methods.update?.({ patch: { trace_progress: "loud" } }, call)), /trace_progress/);
   await assert.rejects(Promise.resolve(definition.methods.update?.({ patch: { trace_stats_tokens: "fast" } }, call)), /trace_stats_tokens/);
   await assert.rejects(Promise.resolve(definition.methods.update?.({ patch: { trace_collapse_completed: "yes" } }, call)), /trace_collapse_completed/);

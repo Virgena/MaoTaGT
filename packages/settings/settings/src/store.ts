@@ -38,6 +38,7 @@ export interface SettingsView {
   revision: number;
   locale: string | null;
   theme: Theme | null;
+  max_steps: number | null;
   trace_progress: TraceProgress | null;
   trace_verbosity: TraceVerbosity | null;
   trace_collapse_completed: boolean | null;
@@ -51,6 +52,7 @@ export interface SettingsView {
 export const SETTINGS_FIELDS = [
   "locale",
   "theme",
+  "max_steps",
   "trace_progress",
   "trace_verbosity",
   "trace_collapse_completed",
@@ -83,6 +85,7 @@ export function emptySettings(): SettingsView {
     revision: 0,
     locale: null,
     theme: null,
+    max_steps: null,
     trace_progress: null,
     trace_verbosity: null,
     trace_collapse_completed: null,
@@ -123,6 +126,14 @@ function readChoice<T extends string>(
     throw new CallError(-32602, `${name} must be one of ${allowed.join(", ")} or null`);
   }
   return value as T;
+}
+
+export function readMaxSteps(value: unknown, fallback: number | null): number | null {
+  if (value === null || value === undefined) return fallback;
+  if (typeof value !== "number" || !Number.isInteger(value) || value <= 0) {
+    throw new CallError(-32602, "max_steps must be a positive integer or null");
+  }
+  return value;
 }
 
 export function readTraceProgress(value: unknown, fallback: TraceProgress | null): TraceProgress | null {
@@ -175,6 +186,7 @@ export function readSettingsFile(value: unknown): SettingsView {
     revision: Number(revision),
     locale: readLocale(raw.locale, null),
     theme: readTheme(raw.theme, null),
+    max_steps: readMaxSteps(raw.max_steps, null),
     trace_progress: readTraceProgress(raw.trace_progress, null),
     trace_verbosity: readTraceVerbosity(raw.trace_verbosity, null),
     trace_collapse_completed: readSwitch(raw.trace_collapse_completed, null, "trace_collapse_completed"),

@@ -28,7 +28,7 @@ Front ends do not drive `agent.loop` directly. The CLI, Web, jobs, and schedule 
 
 | Method | Parameters | Answer |
 |---|---|---|
-| `send` | `{ session_id, cwd, input, thinking?, source }` | A stream. Only `source.kind = "user"` is accepted. |
+| `send` | `{ session_id, cwd, input, thinking?, source, max_steps?, continue? }` | A stream. Only `source.kind = "user"` is accepted. `max_steps` overrides the agent's step ceiling for this turn, and `continue: true` lets an empty `input` resume from the stored history instead of adding a user message. |
 | `deliver` | `{ session_id, cwd, input, source, wake?, wait? }` | `{ turn_id, state }`, or the final turn result when `wait: true`. Accepts job and schedule sources. |
 | `cancel` | `{ turn_id }` | `{ cancelled: true }`; queued and running turns can both be cancelled. |
 | `status` | `{ session_id }` | `{ running, queued, deferred, wake_budget }`. |

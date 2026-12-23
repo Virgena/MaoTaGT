@@ -92,6 +92,7 @@ export interface SettingsView {
   revision: number;
   locale: string | null;
   theme: ThemePreference | null;
+  max_steps: number | null;
   trace_progress: TraceProgress | null;
   trace_verbosity: TraceVerbosity | null;
   trace_collapse_completed: boolean | null;
@@ -170,6 +171,8 @@ export interface SessionMessageSource {
   id?: string;
   folded?: number;
   trigger?: string;
+  steps?: number;
+  saved_chars?: number;
 }
 
 export interface ArtifactRef {
@@ -251,6 +254,7 @@ export interface SessionFile {
   created_at: string;
   updated_at: string;
   messages: SessionMessage[];
+  timeline?: SessionMessage[];
   compactions?: CompactionRecord[];
   model_route?: ModelRoute | null;
   thinking?: "off" | "low" | "medium" | "high";

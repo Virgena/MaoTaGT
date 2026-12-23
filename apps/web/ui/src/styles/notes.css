@@ -5,6 +5,34 @@
   font-size: var(--mt-fs-xs);
 }
 
+.msg-compact {
+  display: flex;
+  align-items: center;
+  padding: 2px var(--mt-space-2);
+}
+
+.msg-steps {
+  align-self: stretch;
+  display: flex;
+  flex-direction: column;
+  gap: var(--mt-space-2);
+  padding: var(--mt-space-3);
+  background: var(--mt-surface-2);
+  border: 1px solid var(--mt-border);
+  border-radius: var(--mt-radius-lg);
+  font-size: var(--mt-fs-sm);
+}
+
+.msg-steps-text {
+  color: var(--mt-text);
+  line-height: var(--mt-lh-tight);
+}
+
+.msg-steps-actions {
+  display: flex;
+  justify-content: flex-end;
+}
+
 .note-summary {
   display: flex;
   align-items: center;

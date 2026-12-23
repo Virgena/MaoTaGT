@@ -27,7 +27,7 @@ kind: "package-reference"
 | 方法 | 参数 | 返回 |
 |---|---|---|
 | `list` | 无 | `{ dir, sessions }`，按 `updated_at` 倒序，最新的在前：索引里每一段会话都在，子代理的也在，每一项都带着「谁派出了它」的那条链。 |
-| `load` | `{ id, cwd }` | 文档，并把 `dangling` 算出来。从未写过的会话读出来是一份空会话。 |
+| `load` | `{ id, cwd }` | 文档，把 `dangling` 算出来，并从已提交的压缩归档重建 `timeline`，让页面能展示完整对话，在每次折叠处留下一个标记。从未写过的会话读出来是一份空会话。 |
 | `save` | `{ id, cwd, title?, messages, parent?, thinking? }` | 写下去的那份文档。 |
 | `set_thinking` | `{ id, cwd, thinking }` | 只改思考档位后写下去的文档。 |
 | `delete` | `{ id, cwd }` | `{ deleted }`。删除成功时发布 `session.deleted`。 |
@@ -50,7 +50,8 @@ kind: "package-reference"
 | `title` | `list` 显示的内容。`save` 不带它时，保留已经存着的标题。 |
 | `created_at` | 文档第一次被写下的时间。 |
 | `updated_at` | 最后一次被写下的时间，两条写入路径都算。 |
-| `messages` | 消息记录：就是 `agent-core` 组装并交回来的那个数组。消息可以带一个 `source`：技能目录注记，或带 `kind: "job"` 或 `kind: "schedule"` 与 id 的系统投递。`messageSource` 在文件边界上校验它，并丢掉本版本读不动的值。 |
+| `messages` | 消息记录：就是 `agent-core` 组装并交回来的那个数组。消息可以带一个 `source`：技能目录注记、压缩注记或标记、步数上限注记，或带 `kind: "job"` 或 `kind: "schedule"` 与 id 的系统投递。`messageSource` 在文件边界上校验它，并丢掉本版本读不动的值。 |
+| `timeline` | 不落盘：`load` 用每次已提交摘要压缩的归档消息重建可见对话，在每次折叠处放一个带 `saved_chars` 的 `compact` 标记，然后接上当前消息并去掉开头那条压缩注记。 |
 | `events` | 每次计划写入一条：`{ kind: "todos.write", at, todos }`；越过 `max_events` 的那些被一条 `{ kind: "todos.snapshot", at, todos }` 顶替。本版本写出的文档总是带这个字段，一开始是空的。 |
 | `parent` | 人打开的会话是 `null`；子代理的会话是那条指回派出它的会话的链接：`{ id, cwd, call_id, type, description }`。 |
 | `thinking` | `off`、`low`、`medium` 或 `high`；旧文档缺失时读成 `off`。 |

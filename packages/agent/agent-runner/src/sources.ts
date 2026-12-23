@@ -16,13 +16,15 @@ export function asTurnInput(value: unknown): TurnInput {
   if (value === null || typeof value !== "object" || Array.isArray(value)) throw new Error("turn input must be an object");
   const raw = value as Record<string, unknown>;
   if (typeof raw.session_id !== "string" || raw.session_id === "") throw new Error("session_id is required");
-  if (typeof raw.input !== "string" || raw.input === "") throw new Error("input is required");
+  const resuming = raw.continue === true;
+  const content = typeof raw.input === "string" ? raw.input : resuming ? "" : null;
+  if (content === null || (content === "" && !resuming)) throw new Error("input is required");
   const source = asSource(raw.source);
   if (source === null) throw new Error("source must be user, job, or schedule");
   const input: TurnInput = {
     session_id: raw.session_id,
     cwd: typeof raw.cwd === "string" ? raw.cwd : "",
-    input: raw.input,
+    input: content,
     source,
   };
   if (typeof raw.thinking === "string" && raw.thinking !== "") input.thinking = raw.thinking;

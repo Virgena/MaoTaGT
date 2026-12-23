@@ -32,8 +32,8 @@ English | [中文](README.zh.md)
 
 | Method | Parameters | Answer |
 |---|---|---|
-| `get` | none | `{ revision, locale, theme, trace_progress, trace_verbosity, trace_collapse_completed, trace_auto_expand_failures, trace_terminal_simple, trace_stats, trace_stats_tokens, trace_phrases }`. The current user preferences. A missing file reads as the revision zero view with every field `null`. |
-| `update` | `{ patch, expected_revision? }` | The accepted view after a merge. `patch` accepts `locale`, `theme` and the `trace_*` fields; omitted fields keep their stored values. A stale revision is `-32060`, and an unknown or malformed field is `-32602`. Updating a field to its stored value returns the current view without a write or event. |
+| `get` | none | `{ revision, locale, theme, max_steps, trace_progress, trace_verbosity, trace_collapse_completed, trace_auto_expand_failures, trace_terminal_simple, trace_stats, trace_stats_tokens, trace_phrases }`. The current user preferences. A missing file reads as the revision zero view with every field `null`. |
+| `update` | `{ patch, expected_revision? }` | The accepted view after a merge. `patch` accepts `locale`, `theme`, `max_steps` and the `trace_*` fields; omitted fields keep their stored values. A stale revision is `-32060`, and an unknown or malformed field is `-32602`. Updating a field to its stored value returns the current view without a write or event. |
 
 ### Values
 
@@ -41,6 +41,7 @@ English | [中文](README.zh.md)
 |---|---|---|
 | `locale` | `null`, `system`, or a BCP 47-style id such as `en` or `zh-CN` | `null` delegates to the i18n profile or system locale. `system` explicitly selects the machine locale. |
 | `theme` | `null`, `system`, `dark`, or `light` | `null` delegates to the Web default, which is `system`. |
+| `max_steps` | `null` or a positive integer | How many model calls one turn may make. `null` leaves the step ceiling to the `agent-core` configuration, which defaults to `50`. |
 | `trace_progress` | `null`, `draw`, `drawMonochrome`, `drawMonochromeNoIcon`, or `off` | The running indicator style. `null` uses `draw`; `off` hides the indicator and falls back to the legacy execution record. |
 | `trace_verbosity` | `null`, `verbose`, `compact`, or `conversation` | How much reasoning and tool work a response shows. `null` uses `compact`. |
 | `trace_collapse_completed` | `null` or boolean | Whether finished work folds into one row. `null` uses `true`. |

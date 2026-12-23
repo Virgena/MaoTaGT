@@ -40,7 +40,7 @@ export function useContextCompact({
 
   const reload = useCallback(async (id: string, cwd: string): Promise<void> => {
     const file = await call<SessionFile>("sessions.load", { id, cwd });
-    onMessages(file.messages ?? []);
+    onMessages(file.timeline ?? file.messages ?? []);
     await loadContext(id, cwd);
   }, [loadContext, onMessages]);
 

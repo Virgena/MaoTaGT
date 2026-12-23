@@ -32,8 +32,8 @@ kind: "package-reference"
 
 | 方法 | 参数 | 返回 |
 |---|---|---|
-| `get` | 无 | `{ revision, locale, theme, trace_progress, trace_verbosity, trace_collapse_completed, trace_auto_expand_failures, trace_terminal_simple, trace_stats, trace_stats_tokens, trace_phrases }`，当前用户偏好。文件不存在时读成每个字段都为 `null` 的 revision 零视图。 |
-| `update` | `{ patch, expected_revision? }` | 合并后接受的视图。`patch` 接受 `locale`、`theme` 与各 `trace_*` 字段；省略的字段保留已存值。旧 revision 返回 `-32060`，未知或畸形字段返回 `-32602`。把字段更新为已存值时不写盘、不发事件，直接返回当前视图。 |
+| `get` | 无 | `{ revision, locale, theme, max_steps, trace_progress, trace_verbosity, trace_collapse_completed, trace_auto_expand_failures, trace_terminal_simple, trace_stats, trace_stats_tokens, trace_phrases }`，当前用户偏好。文件不存在时读成每个字段都为 `null` 的 revision 零视图。 |
+| `update` | `{ patch, expected_revision? }` | 合并后接受的视图。`patch` 接受 `locale`、`theme`、`max_steps` 与各 `trace_*` 字段；省略的字段保留已存值。旧 revision 返回 `-32060`，未知或畸形字段返回 `-32602`。把字段更新为已存值时不写盘、不发事件，直接返回当前视图。 |
 
 ### 值
 
@@ -41,6 +41,7 @@ kind: "package-reference"
 |---|---|---|
 | `locale` | `null`、`system`，或 `en`、`zh-CN` 这样的 BCP 47 风格 id | `null` 交给 i18n 的 profile 或系统语言；`system` 明确选择机器语言。 |
 | `theme` | `null`、`system`、`dark` 或 `light` | `null` 交给 Web 默认值，也就是 `system`。 |
+| `max_steps` | `null` 或正整数 | 一轮最多发起几次模型调用。`null` 表示沿用 `agent-core` 的配置，缺省为 `50`。 |
 | `trace_progress` | `null`、`draw`、`drawMonochrome`、`drawMonochromeNoIcon` 或 `off` | 运行中进度指示器的样式。`null` 使用 `draw`；`off` 隐藏指示器并回到旧版执行记录。 |
 | `trace_verbosity` | `null`、`verbose`、`compact` 或 `conversation` | 回复展示多少推理与工具过程。`null` 使用 `compact`。 |
 | `trace_collapse_completed` | `null` 或布尔值 | 已完成的过程是否折叠成一行。`null` 使用 `true`。 |

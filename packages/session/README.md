@@ -27,7 +27,7 @@ Stored conversations: one JSON document per session and working directory, holdi
 | Method | Parameters | Returns |
 |---|---|---|
 | `list` | none | `{ dir, sessions }`, sorted by `updated_at`, newest first: every session the index holds, a subagent's included, each with the link that says who spawned it. |
-| `load` | `{ id, cwd }` | The document, with `dangling` worked out. A session that has never been written reads as an empty one. |
+| `load` | `{ id, cwd }` | The document, with `dangling` worked out and `timeline` rebuilt from committed compaction archives so a page can show the whole conversation with a marker at each fold. A session that has never been written reads as an empty one. |
 | `save` | `{ id, cwd, title?, messages, parent?, thinking? }` | The document as written. |
 | `set_thinking` | `{ id, cwd, thinking }` | The document after changing only its thinking level. |
 | `delete` | `{ id, cwd }` | `{ deleted }`. Publishes `session.deleted` when a document was removed. |
@@ -50,7 +50,8 @@ A successful `delete` publishes `session.deleted` with `{ id, cwd }`. Jobs and s
 | `title` | What `list` shows. A `save` that omits it keeps the title already stored. |
 | `created_at` | When the document was first written. |
 | `updated_at` | When it was last written, by either write path. |
-| `messages` | The transcript: the same array `agent-core` assembles and hands back. A message may carry a `source`: a skill catalog note, or a system delivery with `kind: "job"` or `kind: "schedule"` plus an id. `messageSource` validates it at the file boundary and drops a value this build cannot read. |
+| `messages` | The model-facing transcript: the same array `agent-core` assembles and hands back. A message may carry a `source`: a skill catalog note, a compaction note or marker, a step-ceiling note, or a system delivery with `kind: "job"` or `kind: "schedule"` plus an id. `messageSource` validates it at the file boundary and drops a value this build cannot read. |
+| `timeline` | Not stored: `load` rebuilds the visible transcript from the archived messages of every committed summary compaction, putting a `compact` marker with `saved_chars` where each fold happened and then appending the current messages without their leading compact note. |
 | `events` | One entry per plan write, `{ kind: "todos.write", at, todos }`, plus a `{ kind: "todos.snapshot", at, todos }` standing in for the writes that fell past `max_events`. A document this version writes always carries the field, empty at first. |
 | `parent` | `null` for a session a person opened, or the link to the session that spawned this one: `{ id, cwd, call_id, type, description }`. |
 | `thinking` | `off`, `low`, `medium` or `high`; absent in older documents and read as `off`. |

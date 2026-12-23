@@ -5,7 +5,7 @@
 /// re-exports the names callers have always reached for from here.
 
 import { randomBytes } from "node:crypto";
-import { mkdirSync, readdirSync, renameSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
 import { CallError } from "@maota/plugin-kit";
@@ -35,6 +35,7 @@ import {
   trimCwd,
   type Limits,
   type SessionFile,
+  type SessionMessage,
   type SessionSummary,
 } from "./document.ts";
 import { withLock } from "./lock.ts";
@@ -100,6 +101,7 @@ export function load(
       created_at: now,
       updated_at: now,
       messages: [],
+      timeline: [],
       events: [],
       compactions: [],
       parent: null,
@@ -108,7 +110,64 @@ export function load(
       dangling: false,
     };
   }
-  return { ...found, dangling: found.messages.at(-1)?.role === "user" };
+  return { ...found, dangling: found.messages.at(-1)?.role === "user", timeline: timelineOf(found) };
+}
+
+/// The chat page keeps the whole conversation visible after a compaction, while
+/// the model only reads the folded form. Each committed summary archived the
+/// messages it folded, so stitching those archives back together puts the full
+/// transcript in order with a marker where each fold happened.
+function archiveMessages(path: string): SessionMessage[] | null {
+  let raw: string;
+  try {
+    raw = readFileSync(path, "utf8");
+  } catch {
+    return null;
+  }
+  const out: SessionMessage[] = [];
+  for (const line of raw.split(/\r?\n/)) {
+    if (line.trim() === "") continue;
+    try {
+      const parsed = JSON.parse(line) as unknown;
+      out.push(...projectMessages([parsed], false));
+    } catch {
+      return null;
+    }
+  }
+  return out;
+}
+
+function timelineOf(file: SessionFile): SessionMessage[] {
+  const summaries = file.compactions.filter(
+    (record) => record.kind === "summary" && record.status === "committed" && record.archive !== undefined,
+  );
+  if (summaries.length === 0) return file.messages;
+  const timeline: SessionMessage[] = [];
+  for (const record of summaries) {
+    const archived = archiveMessages(record.archive!.path);
+    if (archived === null) return file.messages;
+    for (const message of archived) {
+      if (message.source?.kind === "compact" || message.role === "system") continue;
+      timeline.push(message);
+    }
+    const saved = Math.max(0, record.chars_before - record.chars_after);
+    timeline.push({
+      role: "user",
+      name: "compact",
+      source: {
+        kind: "compact",
+        id: record.id,
+        folded: record.folded,
+        trigger: record.trigger,
+        ...(saved > 0 ? { saved_chars: saved } : {}),
+      },
+    });
+  }
+  for (const message of file.messages) {
+    if (message.source?.kind === "compact" || message.role === "system") continue;
+    timeline.push(message);
+  }
+  return timeline;
 }
 
 export interface SaveInput {

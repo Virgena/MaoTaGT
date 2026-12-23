@@ -265,6 +265,39 @@ export function createBridge(channel: Channel, capabilities: Record<string, unkn
       input,
       thinking: typeof params.thinking === "string" && params.thinking !== "" ? params.thinking : "off",
       ...(params.route !== null && typeof params.route === "object" && !Array.isArray(params.route) ? { route: params.route } : {}),
+      ...(typeof params.max_steps === "number" && Number.isInteger(params.max_steps) && params.max_steps > 0
+        ? { max_steps: params.max_steps }
+        : {}),
+    });
+    return { turn_id };
+  }
+
+  /// A turn that stopped at its step ceiling already left the note the model
+  /// needs in its history, so resuming it adds no new user message.
+  async function continueTurn(params: Record<string, unknown>): Promise<{ turn_id: string }> {
+    const session_id = typeof params.session_id === "string" ? params.session_id : "";
+    if (session_id === "") throw new CallError(-32602, "chat.continue: session_id is required");
+    const running = busy(session_id);
+    if (running) {
+      throw new CallError(
+        -32602,
+        running.cancelled ? `Session ${session_id} is still wrapping up the previous turn; please wait a moment` : `Session ${session_id} already has a running round; stop it first`,
+      );
+    }
+    const turn_id = randomUUID();
+    const turn: Turn = { session_id, abort: new AbortController(), stream: null, cancelled: false };
+    turns.set(turn_id, turn);
+    emit({ event: "turn.start", turn_id, session_id });
+    void run(turn_id, turn, {
+      session_id,
+      cwd: typeof params.cwd === "string" ? params.cwd : "",
+      input: "",
+      continue: true,
+      thinking: typeof params.thinking === "string" && params.thinking !== "" ? params.thinking : "off",
+      ...(params.route !== null && typeof params.route === "object" && !Array.isArray(params.route) ? { route: params.route } : {}),
+      ...(typeof params.max_steps === "number" && Number.isInteger(params.max_steps) && params.max_steps > 0
+        ? { max_steps: params.max_steps }
+        : {}),
     });
     return { turn_id };
   }
@@ -460,6 +493,8 @@ export function createBridge(channel: Channel, capabilities: Record<string, unkn
           return await channel.call("schedule", "run_now", { id: params.id });
         case "chat.send":
           return await send(params);
+        case "chat.continue":
+          return await continueTurn(params);
         case "chat.context":
           return await channel.call("agent.loop", "context", {
             session_id: sessionOf(params),

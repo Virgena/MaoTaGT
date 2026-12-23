@@ -33,7 +33,12 @@ export interface SystemMessageSource {
   title?: string;
 }
 
-export type MessageSource = SkillCatalogSource | CompactSource | SystemMessageSource;
+export interface MaxStepsSource {
+  kind: "max-steps";
+  steps?: number;
+}
+
+export type MessageSource = SkillCatalogSource | CompactSource | MaxStepsSource | SystemMessageSource;
 
 export interface SessionMessage {
   role: string;
@@ -55,6 +60,12 @@ export function messageSource(value: unknown): MessageSource | null {
   if (value === null || typeof value !== "object" || Array.isArray(value)) return null;
   const input = value as Record<string, unknown>;
   if (input.kind === "compact") return compactSourceOf(value, false);
+  if (input.kind === "max-steps") {
+    if (input.steps !== undefined && (typeof input.steps !== "number" || !Number.isInteger(input.steps) || input.steps < 1)) {
+      return null;
+    }
+    return { kind: "max-steps", ...(typeof input.steps === "number" ? { steps: input.steps } : {}) };
+  }
   if (input.kind === "job" || input.kind === "schedule") {
     if (typeof input.id !== "string" || input.id === "") return null;
     const source: SystemMessageSource = { kind: input.kind, id: input.id };
@@ -136,6 +147,7 @@ export interface SessionFile {
   created_at: string;
   updated_at: string;
   messages: SessionMessage[];
+  timeline?: SessionMessage[];
   events: SessionEvent[];
   compactions: CompactionRecord[];
   parent: SessionParent | null;

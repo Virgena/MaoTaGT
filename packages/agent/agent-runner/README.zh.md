@@ -28,7 +28,7 @@ kind: "package-reference"
 
 | 方法 | 参数 | 回答 |
 |---|---|---|
-| `send` | `{ session_id, cwd, input, thinking?, source }` | 一条流。只接受 `source.kind = "user"`。 |
+| `send` | `{ session_id, cwd, input, thinking?, source, max_steps?, continue? }` | 一条流。只接受 `source.kind = "user"`。`max_steps` 覆盖这一轮的步数上限；`continue: true` 允许 `input` 为空，从已存历史继续而不追加用户消息。 |
 | `deliver` | `{ session_id, cwd, input, source, wake?, wait? }` | `{ turn_id, state }`，或在 `wait: true` 时返回最终 turn 结果。接受 job 与 schedule 来源。 |
 | `cancel` | `{ turn_id }` | `{ cancelled: true }`，排队中与运行中的 turn 都可以取消。 |
 | `status` | `{ session_id }` | `{ running, queued, deferred, wake_budget }`。 |

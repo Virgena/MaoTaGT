@@ -21,7 +21,7 @@ export interface ModelBudget {
 }
 
 const DEFAULTS = {
-  max_steps: 8,
+  max_steps: 50,
   max_parallel_tools: 4,
   context_chars: 150_000,
   compact_after_chars: 120_000,

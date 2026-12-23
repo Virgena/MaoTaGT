@@ -48,6 +48,8 @@ export function MainPane({
   onAnswer,
   onSend,
   onCancel,
+  onContinue,
+  continuing,
 }: {
   page: "chat" | "plugins" | "tasks" | "scheduled";
   info: AppInfo | null;
@@ -82,6 +84,8 @@ export function MainPane({
   onAnswer: (id: string, decision: "allow" | "deny") => void;
   onSend: (text: string) => void;
   onCancel: () => void;
+  onContinue?: () => void;
+  continuing?: boolean;
 }) {
   const t = useT();
   const title = sessions.find((item) => item.id === active?.id)?.title || t("newChat");
@@ -130,6 +134,8 @@ export function MainPane({
           onAnswer={onAnswer}
           onSend={onSend}
           onCancel={onCancel}
+          onContinue={onContinue}
+          continuing={continuing}
         />
       )}
       {palette ? (

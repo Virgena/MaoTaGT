@@ -15,6 +15,7 @@ export interface CompactSource {
   id: string;
   folded: number;
   trigger: CompactionTrigger;
+  saved_chars?: number;
 }
 
 export interface ArtifactRef {
@@ -89,7 +90,9 @@ export function compactSourceOf(value: unknown, strict: boolean): CompactSource 
   const id = text(input.id, "compact source id", strict);
   const folded = count(input.folded, "compact source folded", strict, 1);
   const trigger = triggerOf(input.trigger, strict);
-  return id === null || folded === null || trigger === null ? null : { kind: "compact", id, folded, trigger };
+  if (id === null || folded === null || trigger === null) return null;
+  const saved = input.saved_chars === undefined ? null : count(input.saved_chars, "compact source saved_chars", false, 0);
+  return { kind: "compact", id, folded, trigger, ...(saved === null ? {} : { saved_chars: saved }) };
 }
 
 export function artifactRefOf(value: unknown, strict: boolean): ArtifactRef | null {

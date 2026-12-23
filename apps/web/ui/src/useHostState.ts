@@ -8,6 +8,7 @@ const EMPTY_SETTINGS: SettingsView = {
   revision: 0,
   locale: null,
   theme: null,
+  max_steps: null,
   trace_progress: null,
   trace_verbosity: null,
   trace_collapse_completed: null,

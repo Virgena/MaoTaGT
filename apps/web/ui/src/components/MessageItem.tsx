@@ -110,24 +110,57 @@ export function ToolRow({ tool, args, ok, output }: { tool: string; args?: unkno
   );
 }
 
+export function isMaxStepsNote(message: SessionMessage): boolean {
+  return message.source?.kind === "max-steps" || message.name === "agent:max_steps";
+}
+
+function stepsOf(message: SessionMessage): number {
+  if (typeof message.source?.steps === "number") return message.source.steps;
+  const match = /\((\d+) model calls\)/.exec(String(message.content ?? ""));
+  return match === null ? 0 : Number(match[1]);
+}
+
+function savedTokens(chars: number): string {
+  const tokens = Math.round(chars / 4);
+  if (tokens >= 1_000_000) return `${(tokens / 1_000_000).toFixed(1).replace(/\.0$/, "")}M`;
+  if (tokens >= 1_000) return `${(tokens / 1_000).toFixed(1).replace(/\.0$/, "")}K`;
+  return String(tokens);
+}
+
 export function MessageItem({
   message,
   spawned,
+  canContinue,
+  onContinue,
 }: {
   message: SessionMessage;
   spawned?: Record<string, SessionSummary[]>;
+  canContinue?: boolean;
+  onContinue?: () => void;
 }) {
   const t = useT();
 
   if (message.source?.kind === "compact") {
+    const saved = message.source.saved_chars ?? 0;
     return (
-      <div className="msg-note">
-        <details className="note msg-compact">
-          <summary className="note-summary">
-            {t("compactCheckpoint", { n: message.source.folded ?? 0 })}
-          </summary>
-          <pre className="note-body">{String(message.content ?? "")}</pre>
-        </details>
+      <div className="msg-note msg-compact">
+        <span className="note-line">
+          {saved > 0
+            ? t("compactCheckpointSaved", { n: savedTokens(saved) })
+            : t("compactCheckpoint", { n: message.source.folded ?? 0 })}
+        </span>
+      </div>
+    );
+  }
+  if (isMaxStepsNote(message)) {
+    return (
+      <div className="msg-steps">
+        <div className="msg-steps-text">{t("maxStepsStopped", { n: stepsOf(message) })}</div>
+        {canContinue === true && onContinue !== undefined ? (
+          <div className="msg-steps-actions">
+            <mao-button size="sm" onClick={onContinue}>{t("continueTurn")}</mao-button>
+          </div>
+        ) : null}
       </div>
     );
   }

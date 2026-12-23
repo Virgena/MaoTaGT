@@ -333,6 +333,23 @@
   flex: none;
 }
 
+.settings-number {
+  box-sizing: border-box;
+  width: 96px;
+  padding: 6px 10px;
+  border: 1px solid var(--mt-border);
+  border-radius: var(--mt-radius);
+  background: var(--mt-surface);
+  color: var(--mt-text);
+  font: inherit;
+  font-size: var(--mt-fs-sm);
+  outline: none;
+}
+
+.settings-number:focus {
+  border-color: var(--mt-primary);
+}
+
 .settings-value {
   color: var(--mt-text-muted);
   font-size: var(--mt-fs-sm);

@@ -105,6 +105,7 @@ await check("execution trace grouping", async () => {
 await check("settings", async () => {
   const initial = await call("settings.get");
   const empty = {
+    max_steps: null,
     trace_progress: null,
     trace_verbosity: null,
     trace_collapse_completed: null,
