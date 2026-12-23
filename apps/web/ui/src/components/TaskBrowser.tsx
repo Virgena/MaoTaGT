@@ -2,15 +2,17 @@ import { useEffect, useMemo, useState } from "react";
 
 import { getLang, useT } from "../lib/i18n.ts";
 import type { SessionSummary } from "../lib/rpc.ts";
+import { maskTextSecrets } from "../lib/secretMask.ts";
 import { DEFAULT_TASK_FILTERS, filterTasks, type TaskFilters as TaskFilterValue } from "../taskList.ts";
 import { Popover } from "./Popover.tsx";
-import { projectLabel } from "./Sidebar.tsx";
+import { projectLabel, SessionStatusDot, type SessionAlert } from "./Sidebar.tsx";
 import { TaskFilters } from "./TaskFilters.tsx";
 
 export function TaskBrowser({
   sessions,
   names,
   running,
+  alerts,
   pinned,
   archived,
   activeId,
@@ -24,6 +26,7 @@ export function TaskBrowser({
   sessions: SessionSummary[];
   names: Record<string, string>;
   running: string[];
+  alerts: Record<string, SessionAlert>;
   pinned: string[];
   archived: string[];
   activeId: string | null;
@@ -178,7 +181,7 @@ export function TaskBrowser({
                     <input
                       type="checkbox"
                       className="task-select"
-                      aria-label={task.title === "" ? t("newChat") : task.title}
+                      aria-label={task.title === "" ? t("newChat") : maskTextSecrets(task.title)}
                       checked={selected.has(task.id)}
                       onChange={() => toggleSelected(task.id)}
                     />
@@ -190,12 +193,14 @@ export function TaskBrowser({
                   >
                     <span className="task-row-main">
                       <span className="task-row-title">
-                        {task.title === "" ? t("newChat") : task.title}
+                        {task.title === "" ? t("newChat") : maskTextSecrets(task.title)}
                         {isPinned ? <mao-icon name="pin" size={12} className="task-pin" /> : null}
                       </span>
                       {project === "" ? null : <span className="task-row-project">{project}</span>}
                     </span>
-                    {running.includes(task.id) ? <mao-badge tone="primary">{t("running")}</mao-badge> : null}
+                    {task.id === activeId ? null : (
+                      <SessionStatusDot running={running.includes(task.id)} alert={alerts[task.id]} />
+                    )}
                     {archived.includes(task.id) ? <mao-badge>{t("taskStatusArchived")}</mao-badge> : null}
                     <time className="task-row-time" dateTime={task.updated_at}>
                       {formatTime(task.updated_at)}

@@ -39,9 +39,9 @@ MaoTa 是一个插件式 agent 框架：Rust 内核把每个插件当自己的�
 
 ## 配置分层
 
-- 仓库根什么都不放：启动器读 `$MAOTA_HOME`，缺省 `~/.maota`。每个 profile 自带一个 `node_modules`，里面为每一行放一条链接，而那个包从持有该行的组合包自己的依赖树里解析。
+- 仓库根什么都不放：启动器读 `$MAOTA_HOME`，缺省 `~/.maota`。profile 自己的 `node_modules` 只放人手动装进去的组合包；随包提供的组合包，其行从它们自己的安装位置解析，所以同一份 profile 可以在安装版与源码检出之间共用，谁也不用改写对方的链接。
 - 启动器一次只选一个 profile：serve 用 serve（base 加 web），其余命令用 default（只 base）。
-- $MAOTA_HOME/profiles/<name>/blmoadll.toml 由该 profile 列出的组合包生成。每一行只写包名，内核从该 profile 自己的 `node_modules` 里解析它，所以只有行变了才会重写这个文件。它是插件集：有哪些插件、怎么起；各插件的默认值由插件自己持有。它还带一行 `[kernel.host]`，指向安装好的 `@maota/plugin-host` 入口；正是这一行让合规的 Node 插件共用一个进程，删掉它就是全部回退。
+- $MAOTA_HOME/profiles/<name>/blmoadll.toml 由该 profile 列出的组合包生成。每一行都带上从持有它的组合包依赖树里解析出的入口，所以只有行变了才会重写这个文件。它是插件集：有哪些插件、怎么起；各插件的默认值由插件自己持有。它还带一行 `[kernel.runtime]`，指向安装好的 `@maota/runtime` 入口；正是这一行掌管整个插件集，删掉它就回到旧的逐插件进程路径。
 - `$MAOTA_HOME/profiles/<name>/blmoadll.local.toml` 是机器自己的那层：网关、模型、钥匙。它 `extends` 生成的那份，并且赢过它。
 - `disabled = true` 的行照样解析、照样参与合并，但内核从不拉起它，能力表里也没有它。后面的层写 `false` 就启用，内核的 reloader 自己会发现，不用重启。
 - 后加载的层赢：表逐键合并，数组整体替换。

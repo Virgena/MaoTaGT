@@ -179,17 +179,9 @@ export function SettingsView({
             />
           ),
         },
-        {
-          id: "maxSteps",
-          name: t("maxSteps"),
-          label: t("maxSteps"),
-          note: t("maxStepsNote"),
-          control: <MaxStepsInput value={maxSteps} onCommit={onMaxSteps} />,
-        },
       ],
       nav: [
         { id: "language", label: t("language"), note: t("languageNote") },
-        { id: "maxSteps", label: t("maxSteps"), note: t("maxStepsNote") },
       ],
     },
     {
@@ -380,6 +372,23 @@ export function SettingsView({
         { id: "failures", label: t("traceAutoExpandFailures"), note: t("traceAutoExpandFailuresNote") },
         { id: "terminal", label: t("traceTerminalSimple"), note: t("traceTerminalSimpleNote") },
         { id: "phrases", label: t("tracePhrases"), note: t("tracePhrasesNote") },
+      ],
+    },
+    {
+      id: "conversation",
+      group: t("personal"),
+      label: t("conversation"),
+      rows: [
+        {
+          id: "maxSteps",
+          name: t("maxSteps"),
+          label: t("maxSteps"),
+          note: t("maxStepsNote"),
+          control: <MaxStepsInput value={maxSteps} onCommit={onMaxSteps} />,
+        },
+      ],
+      nav: [
+        { id: "maxSteps", label: t("maxSteps"), note: t("maxStepsNote") },
       ],
     },
     {

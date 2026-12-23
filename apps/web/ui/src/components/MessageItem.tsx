@@ -4,11 +4,25 @@ import { Fragment, useMemo } from "react";
 
 import type { SessionMessage, SessionSummary } from "../lib/rpc.ts";
 import { useT } from "../lib/i18n.ts";
+import { maskSecretDom, maskTextSecrets, toggleSecretFromEvent, type SecretLabels } from "../lib/secretMask.ts";
 import { SubagentLink } from "./SubagentCard.tsx";
 
 export function Markdown({ text }: { text: string }) {
-  const html = useMemo(() => DOMPurify.sanitize(marked.parse(String(text ?? ""), { async: false })), [text]);
-  return <div className="markdown" dangerouslySetInnerHTML={{ __html: html }} />;
+  const t = useT();
+  const labels = useMemo<SecretLabels>(() => ({ reveal: t("secretReveal"), hide: t("secretHide") }), [t]);
+  const html = useMemo(() => {
+    const clean = DOMPurify.sanitize(marked.parse(String(text ?? ""), { async: false }));
+    const doc = new DOMParser().parseFromString(`<body>${clean}</body>`, "text/html");
+    maskSecretDom(doc.body, doc, labels);
+    return doc.body.innerHTML;
+  }, [labels, text]);
+  return (
+    <div
+      className="markdown"
+      onClick={(event) => toggleSecretFromEvent(event.target, labels)}
+      dangerouslySetInnerHTML={{ __html: html }}
+    />
+  );
 }
 
 const SKILL_TOKEN = /(^|[\s(\[{\uFF08\u3010\u4e00-\u9fff])\/([a-z0-9][a-z0-9-]*)(?=$|[\s.,;:!?)\]}\uFF09\u3011\u3001\u3002\uFF0C\uFF1B\uFF1A\uFF01\uFF1F\u4e00-\u9fff])/g;
@@ -45,7 +59,7 @@ function skillNode(doc: Document, name: string): HTMLElement {
   return span;
 }
 
-function renderUserContent(text: string): string {
+function renderUserContent(text: string, labels: SecretLabels): string {
   const html = DOMPurify.sanitize(marked.parse(String(text ?? ""), { async: false }));
   const doc = new DOMParser().parseFromString(`<body>${html}</body>`, "text/html");
   const root = doc.body;
@@ -71,16 +85,25 @@ function renderUserContent(text: string): string {
     }
     node.replaceWith(fragment);
   }
+  maskSecretDom(root, doc, labels);
   return root.innerHTML;
 }
 
 export function UserMarkdown({ text }: { text: string }) {
-  const html = useMemo(() => renderUserContent(text), [text]);
-  return <div className="markdown" dangerouslySetInnerHTML={{ __html: html }} />;
+  const t = useT();
+  const labels = useMemo<SecretLabels>(() => ({ reveal: t("secretReveal"), hide: t("secretHide") }), [t]);
+  const html = useMemo(() => renderUserContent(text, labels), [labels, text]);
+  return (
+    <div
+      className="markdown"
+      onClick={(event) => toggleSecretFromEvent(event.target, labels)}
+      dangerouslySetInnerHTML={{ __html: html }}
+    />
+  );
 }
 
 function preview(value: unknown): string {
-  const text = typeof value === "string" ? value : JSON.stringify(value ?? null);
+  const text = maskTextSecrets(typeof value === "string" ? value : JSON.stringify(value ?? null));
   return text.length > 200 ? `${text.slice(0, 200)}…` : text;
 }
 

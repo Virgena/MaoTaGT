@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { existsSync, mkdtempSync, readdirSync, statSync } from "node:fs";
+import { chmodSync, existsSync, mkdtempSync, readdirSync, statSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -53,6 +53,11 @@ const provider = firstProvider.providers[0]!;
 assert.equal(keyFor(provider), "sk-first");
 if (process.platform !== "win32") {
   assert.equal(statSync(join(home, "credentials", `${provider.id}.key`)).mode & 0o777, 0o600);
+  assert.equal(statSync(join(home, "credentials")).mode & 0o777, 0o700);
+  chmodSync(join(home, "credentials", `${provider.id}.key`), 0o644);
+  assert.throws(() => keyFor(provider), /readable by other users/);
+  chmodSync(join(home, "credentials", `${provider.id}.key`), 0o600);
+  assert.equal(keyFor(provider), "sk-first");
 }
 
 const withModel = saveModel(call, {
@@ -148,7 +153,11 @@ process.env.MAOTA_TEST_KEY = "sk-env";
 assert.equal(keyFor(envProvider.providers[1]!), "sk-env");
 
 const listed = await view(call);
-assert.equal((listed.providers as Array<{ id: string }>)[0]?.id, provider.id);
+const listedProviders = listed.providers as Array<{ id: string; key_masked?: string }>;
+assert.equal(listedProviders[0]?.id, provider.id);
+assert.equal(listedProviders[0]?.key_masked, "••••••••", "a stored key is previewed only as a mask");
+assert.equal(JSON.stringify(listed).includes("sk-first"), false, "the provider view never carries the full key");
+assert.equal(listedProviders[1]?.key_masked, undefined, "an environment key is not previewed");
 assert.equal((listed.adapters as Array<{ id: string }>)[0]?.id, "openai");
 assert.equal(readdirSync(home).some((name) => name.includes(".tmp-")), false, "atomic write left no temp file");
 assert.equal(existsSync(join(home, "models.json")), true);

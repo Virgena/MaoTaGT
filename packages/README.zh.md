@@ -21,7 +21,7 @@ kind: "package-group"
 <a id="packages"></a>
 ## 包
 
-每个 profile 各自生成 `$MAOTA_HOME/profiles/<name>/blmoadll.toml`，一个被拉起的包一行：行里只说明要跑哪个包，内核从该 profile 自己的 `node_modules` 里解析它，能力由进程自己报。
+每个 profile 各自生成 `$MAOTA_HOME/profiles/<name>/blmoadll.toml`，一个被拉起的包一行：行里指向从持有它的组合包依赖树里解析出的入口，能力由进程自己报，profile 自己的 `node_modules` 只放装在那里的组合包。
 
 | 包 | 目录 | 能力 | 职责 |
 |---|---|---|---|

@@ -15,6 +15,7 @@ import {
 } from "../execution.ts";
 import { useT, type MessageKey } from "../lib/i18n.ts";
 import type { Approval, SessionSummary } from "../lib/rpc.ts";
+import { maskTextSecrets } from "../lib/secretMask.ts";
 import type { TracePrefs } from "../tracePrefs.ts";
 import { ApprovalCard } from "./ApprovalCard.tsx";
 import { responseStatsText } from "./ResponseStats.tsx";
@@ -47,15 +48,14 @@ const DONE_KEY: Record<ToolKind, MessageKey> = {
 type PhraseCategory = "thinking" | "tool" | "terminal";
 
 function contentText(value: unknown): string {
-  if (typeof value === "string") return value;
-  if (value === undefined) return "";
-  return JSON.stringify(value, null, 2);
+  const text = typeof value === "string" ? value : value === undefined ? "" : JSON.stringify(value, null, 2);
+  return maskTextSecrets(text);
 }
 
 function toolLabel(t: Translate, tool: LiveTool, status: "running" | "done" | "failed"): string {
   const kind = toolKind(tool.tool);
   const action = t(status === "running" ? RUNNING_KEY[kind] : DONE_KEY[kind]);
-  const target = toolTarget(tool.tool, tool.args);
+  const target = maskTextSecrets(toolTarget(tool.tool, tool.args));
   return target === "" ? action : `${action} ${target}`;
 }
 
@@ -241,7 +241,7 @@ function TraceToolRow({
   const t = useT();
   const status = toolStatus(tool);
   const kind = toolKind(tool.tool);
-  const target = toolTarget(tool.tool, tool.args);
+  const target = maskTextSecrets(toolTarget(tool.tool, tool.args));
   const elapsed = toolElapsed(tool, now);
   const label = toolLabel(t, tool, status);
   const commandOnly = kind === "command" && prefs.terminalSimple;

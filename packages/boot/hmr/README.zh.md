@@ -31,7 +31,6 @@ kind: "package-reference"
 ```toml
 [plugins.hmr]
 disabled = false
-name = "@maota/hmr"
 [plugins.hmr.config]
 roots = ["<repo>/apps", "<repo>/packages"]
 ```

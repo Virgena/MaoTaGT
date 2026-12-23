@@ -4,7 +4,7 @@
 import { useMemo } from "react";
 
 import type { SessionSummary } from "../lib/rpc.ts";
-import { DEFAULT_PROJECT, projectLabel, Sidebar } from "./Sidebar.tsx";
+import { DEFAULT_PROJECT, projectLabel, Sidebar, type SessionAlert } from "./Sidebar.tsx";
 
 export function SidebarPane({
   sessions,
@@ -15,6 +15,7 @@ export function SidebarPane({
   archived,
   project,
   running,
+  alerts,
   onNew,
   onProject,
   onAddProject,
@@ -39,6 +40,7 @@ export function SidebarPane({
   archived: string[];
   project: string;
   running: string[];
+  alerts: Record<string, SessionAlert>;
   onNew: (cwd: string) => void;
   onProject: (cwd: string) => void;
   onAddProject: (cwd: string) => void;
@@ -96,6 +98,7 @@ export function SidebarPane({
       names={names}
       activeId={activeId}
       running={running}
+      alerts={alerts}
       onNew={onNew}
       onProject={onProject}
       onAddProject={onAddProject}

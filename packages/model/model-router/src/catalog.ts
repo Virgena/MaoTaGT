@@ -4,7 +4,7 @@ import { CallError, type Call } from "@maota/plugin-kit";
 import {
   findModel,
   findProvider,
-  keyConfigured,
+  maskCredential,
   readCatalogFile,
   readProviderKey,
   removeProviderKey,
@@ -78,11 +78,15 @@ export async function view(ctx: Call): Promise<Record<string, unknown>> {
   const value = catalog(ctx);
   return {
     ...value,
-    providers: value.providers.map((provider) => ({
-      ...provider,
-      key_configured: keyConfigured(settings.store, provider),
-      key_source: provider.auth.kind,
-    })),
+    providers: value.providers.map((provider) => {
+      const key = readProviderKey(settings.store, provider);
+      return {
+        ...provider,
+        key_configured: key !== "",
+        key_source: provider.auth.kind,
+        ...(provider.auth.kind === "file" && key !== "" ? { key_masked: maskCredential(key) } : {}),
+      };
+    }),
     adapters: await adapterDescriptors(ctx),
   };
 }

@@ -1,4 +1,4 @@
-import { chmodSync, existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 
@@ -6,6 +6,8 @@ import { CallError } from "@maota/plugin-kit";
 import { MODEL_FAILURE, readCatalog, type ModelCatalog, type ProviderProfile } from "@maota/model-protocol";
 
 const OWNER_ONLY = 0o600;
+const OWNER_DIR = 0o700;
+const GROUP_OTHER_BITS = 0o077;
 
 export interface StoreSettings {
   file: string;
@@ -52,28 +54,67 @@ export function keyPath(settings: StoreSettings, provider: string): string {
   return join(settings.credentials, `${provider}.key`);
 }
 
+function errorCode(error: unknown): string | undefined {
+  if (typeof error !== "object" || error === null || !("code" in error)) return undefined;
+  const code = (error as { code?: unknown }).code;
+  return typeof code === "string" ? code : undefined;
+}
+
+function assertOwnerOnly(path: string): void {
+  if (process.platform === "win32") return;
+  let mode: number;
+  try {
+    mode = statSync(path).mode;
+  } catch (error) {
+    if (errorCode(error) === "ENOENT") return;
+    throw error;
+  }
+  if ((mode & GROUP_OTHER_BITS) !== 0) {
+    throw new CallError(
+      -32603,
+      `credential file ${path} is readable by other users (mode ${(mode & 0o777).toString(8)}); run chmod 600 on it`,
+    );
+  }
+}
+
+export function maskCredential(value: string): string {
+  const chars = Array.from(value);
+  if (chars.length === 0) return "";
+  const hidden = chars.length - 8;
+  if (hidden < 8) return "•".repeat(chars.length);
+  return `${chars.slice(0, 4).join("")}${"•".repeat(hidden)}${chars.slice(-4).join("")}`;
+}
+
 export function readProviderKey(settings: StoreSettings, provider: ProviderProfile): string {
   if (provider.auth.kind === "env") return (process.env[provider.auth.name] ?? "").trim();
+  const path = keyPath(settings, provider.id);
+  assertOwnerOnly(path);
   try {
-    return readFileSync(keyPath(settings, provider.id), "utf8").trim();
-  } catch {
-    return "";
+    return readFileSync(path, "utf8").trim();
+  } catch (error) {
+    if (errorCode(error) === "ENOENT") return "";
+    throw error;
   }
 }
 
 export function writeProviderKey(settings: StoreSettings, provider: string, value: string): void {
   const path = keyPath(settings, provider);
-  mkdirSync(dirname(path), { recursive: true });
-  writeFileSync(path, value === "" ? "" : `${value}\n`, { encoding: "utf8", mode: OWNER_ONLY });
-  chmodSync(path, OWNER_ONLY);
+  const dir = dirname(path);
+  mkdirSync(dir, { recursive: true, mode: OWNER_DIR });
+  if (process.platform !== "win32") chmodSync(dir, OWNER_DIR);
+  const temp = `${path}.tmp-${process.pid}-${Date.now()}`;
+  try {
+    writeFileSync(temp, value === "" ? "" : `${value}\n`, { encoding: "utf8", mode: OWNER_ONLY });
+    if (process.platform !== "win32") chmodSync(temp, OWNER_ONLY);
+    renameSync(temp, path);
+    if (process.platform !== "win32") chmodSync(path, OWNER_ONLY);
+  } finally {
+    rmSync(temp, { force: true });
+  }
 }
 
 export function removeProviderKey(settings: StoreSettings, provider: string): void {
   rmSync(keyPath(settings, provider), { force: true });
-}
-
-export function keyConfigured(settings: StoreSettings, provider: ProviderProfile): boolean {
-  return readProviderKey(settings, provider) !== "";
 }
 
 export function requireRevision(catalog: ModelCatalog, expected: unknown): void {

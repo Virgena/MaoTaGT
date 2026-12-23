@@ -120,7 +120,6 @@ for (const [name, dir] of [
   ["@scratch/gamma", gamma],
 ] as const) {
   linkPackage(bundleDir, name, dir);
-  linkPackage(profileDir, name, dir);
 }
 linkPackage(profileDir, "@scratch/core", bundleDir);
 

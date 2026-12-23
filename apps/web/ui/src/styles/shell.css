@@ -397,6 +397,39 @@ body {
   padding-left: var(--mt-space-2);
 }
 
+.side-status {
+  flex: none;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--mt-text-muted);
+}
+
+.side-status.is-running {
+  background: var(--mt-primary);
+  animation: side-status-pulse 1.4s ease-in-out infinite;
+}
+
+.side-status.is-done {
+  background: var(--mt-warning);
+}
+
+.side-status.is-error {
+  background: var(--mt-danger);
+}
+
+@keyframes side-status-pulse {
+  50% {
+    opacity: 0.35;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .side-status.is-running {
+    animation: none;
+  }
+}
+
 .side-children {
   display: flex;
   flex-direction: column;

@@ -12,6 +12,7 @@ interface ProviderDraft {
   adapter: string;
   base_url: string;
   api_key: string;
+  key_masked: string;
   auth_kind: "file" | "env";
   env_name: string;
   enabled: boolean;
@@ -35,13 +36,14 @@ type Editor = { kind: "provider"; draft: ProviderDraft } | { kind: "model"; draf
 
 function providerDraft(provider?: ModelProviderView, adapters: AdapterView[] = []): ProviderDraft {
   return provider === undefined
-    ? { id: "", name: "", adapter: adapters[0]?.id ?? "", base_url: "", api_key: "", auth_kind: "file", env_name: "", enabled: true, verified: false }
+    ? { id: "", name: "", adapter: adapters[0]?.id ?? "", base_url: "", api_key: "", key_masked: "", auth_kind: "file", env_name: "", enabled: true, verified: false }
     : {
         id: provider.id,
         name: provider.name,
         adapter: provider.adapter,
         base_url: provider.base_url,
         api_key: "",
+        key_masked: provider.key_masked ?? "",
         auth_kind: provider.auth.kind,
         env_name: provider.auth.kind === "env" ? provider.auth.name : "",
         enabled: provider.enabled,
@@ -334,7 +336,7 @@ export function ModelsSettings({
             {editor.draft.auth_kind === "env" ? (
               <mao-text-field ref={envNameRef} label={t("keyEnv")} value={editor.draft.env_name} />
             ) : (
-              <mao-text-field ref={apiKeyRef} label={t("apiKey")} type="password" autocomplete="new-password" value={editor.draft.api_key} />
+              <mao-text-field ref={apiKeyRef} label={t("apiKey")} type="password" autocomplete="new-password" placeholder={editor.draft.key_masked} value={editor.draft.api_key} />
             )}
           </div>
           {discovered.length === 0 ? null : (
@@ -432,6 +434,7 @@ export function ModelsSettings({
                   <div className="models-provider-main is-static">
                     <span className="models-provider-name">{provider.name}</span>
                     <span className="models-provider-meta">{adapterLabels[provider.adapter] ?? provider.adapter}</span>
+                    {provider.key_masked === undefined ? null : <span className="models-provider-key">{provider.key_masked}</span>}
                     <span className="models-count">{allModels.length}</span>
                     <span className={"models-health " + (healthy ? "is-ok" : "is-warn")} aria-label={healthy ? t("healthy") : provider.verified ? t("verified") : t("configured")}><span className="models-health-dot" /></span>
                   </div>

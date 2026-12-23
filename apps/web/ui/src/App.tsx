@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties }
 import { MainPane } from "./components/MainPane.tsx";
 import type { LiveTurn } from "./components/MessageList.tsx";
 import { SettingsView } from "./components/SettingsView.tsx";
-import { DEFAULT_PROJECT } from "./components/Sidebar.tsx";
+import { DEFAULT_PROJECT, type SessionAlert } from "./components/Sidebar.tsx";
 import { SidebarPane } from "./components/SidebarPane.tsx";
 import { SidebarResizer } from "./components/SidebarResizer.tsx";
 import { useContextCompact } from "./useContextCompact.ts";
@@ -50,6 +50,7 @@ export function App() {
   const [modelRoute, setModelRoute] = useState<ModelRoute | null>(null);
   const [approvals, setApprovals] = useState<Approval[]>([]);
   const [lives, setLives] = useState<Record<string, LiveTurn>>({});
+  const [alerts, setAlerts] = useState<Record<string, SessionAlert>>({});
   const [spawned, setSpawned] = useState<Record<string, SessionSummary[]>>({});
   const [continuing, setContinuing] = useState<string | null>(null);
   const activeRef = useRef(active);
@@ -218,6 +219,7 @@ export function App() {
     openSession,
     rebuildApprovals,
     refreshSessions,
+    setAlerts,
     setApprovals,
     setLives,
     setPending,
@@ -369,6 +371,12 @@ export function App() {
     setFailure(null);
     setPending(null);
     setPage("chat");
+    setAlerts((current) => {
+      if (current[session.id] === undefined) return current;
+      const next = { ...current };
+      delete next[session.id];
+      return next;
+    });
     setActive({ id: session.id, cwd: session.cwd === "" ? DEFAULT_PROJECT : session.cwd });
   };
 
@@ -451,6 +459,7 @@ export function App() {
         archived={archived}
         project={project}
         running={Object.keys(lives)}
+        alerts={alerts}
         onNew={newChat}
         onProject={setProject}
         onAddProject={addProject}
@@ -487,6 +496,7 @@ export function App() {
         pinned={pinned}
         archived={archived}
         names={names}
+        alerts={alerts}
         active={active}
         lives={lives}
         messages={messages}

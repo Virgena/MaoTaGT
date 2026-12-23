@@ -104,7 +104,7 @@ export async function discover(
     const disabled = override?.disabled ?? row.disabled === true;
     let entry = "";
     try {
-      entry = entryOf(row.name, profileDir);
+      entry = entryOf(row.name, row.root);
     } catch (error) {
       process.stderr.write(
         `runtime: ${row.id} names ${row.name}, which does not resolve: ${

@@ -3,6 +3,7 @@ import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useT } from "../lib/i18n.ts";
 import { maoValue, useMaoEvents } from "../lib/maoEvents.ts";
 import type { SessionSummary } from "../lib/rpc.ts";
+import { maskTextSecrets } from "../lib/secretMask.ts";
 import { DEFAULT_TASK_FILTERS, filterTasks } from "../taskList.ts";
 import { useSidebarSections } from "../useSidebarSections.ts";
 import { Popover } from "./Popover.tsx";
@@ -10,6 +11,22 @@ import { TaskFilters } from "./TaskFilters.tsx";
 
 export const DEFAULT_PROJECT = "";
 const RECENT_TASK_LIMIT = 30;
+
+export type SessionAlert = "done" | "error";
+
+export function SessionStatusDot({
+  running,
+  alert,
+}: {
+  running: boolean;
+  alert?: SessionAlert | undefined;
+}) {
+  const t = useT();
+  if (!running && alert === undefined) return null;
+  const tone = running ? "running" : alert === "error" ? "error" : "done";
+  const label = t(running ? "running" : alert === "error" ? "jobFailed" : "jobCompleted");
+  return <span className={`side-status is-${tone}`} title={label} aria-label={label} />;
+}
 
 export function projectLabel(cwd: string, fallback = "", name = ""): string {
   if (name !== "") return name;
@@ -28,6 +45,7 @@ function SessionRow({
   session,
   active,
   running,
+  alert,
   pinned,
   archived,
   onOpen,
@@ -37,6 +55,7 @@ function SessionRow({
   session: SessionSummary;
   active: boolean;
   running: boolean;
+  alert?: SessionAlert | undefined;
   pinned: boolean;
   archived: boolean;
   onOpen: () => void;
@@ -52,9 +71,8 @@ function SessionRow({
     <div className={`side-item side-sub${active ? " is-on" : ""}`}>
       <button type="button" className="side-open" onClick={onOpen}>
         <mao-icon name="message-square" size={14} className="side-session-icon" />
-        <span className="side-name">{session.title === "" ? t("newChat") : session.title}</span>
+        <span className="side-name">{session.title === "" ? t("newChat") : maskTextSecrets(session.title)}</span>
       </button>
-      {running ? <mao-badge tone="primary">{t("running")}</mao-badge> : null}
       <span className="side-acts">
         <Popover
           className="side-more"
@@ -73,6 +91,7 @@ function SessionRow({
           </button>
         </Popover>
       </span>
+      {active ? null : <SessionStatusDot running={running} alert={alert} />}
     </div>
   );
 }
@@ -85,6 +104,7 @@ export function Sidebar({
   names,
   activeId,
   running,
+  alerts,
   onNew,
   onProject,
   onAddProject,
@@ -108,6 +128,7 @@ export function Sidebar({
   names: Record<string, string>;
   activeId: string | null;
   running: string[];
+  alerts: Record<string, SessionAlert>;
   onNew: (cwd: string) => void;
   onProject: (cwd: string) => void;
   onAddProject: (cwd: string) => void;
@@ -186,6 +207,7 @@ export function Sidebar({
       session={session}
       active={session.id === activeId}
       running={running.includes(session.id)}
+      alert={alerts[session.id]}
       pinned={isPinned}
       archived={archivedIds.has(session.id)}
       onOpen={() => onOpen(session)}

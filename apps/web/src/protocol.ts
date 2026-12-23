@@ -47,6 +47,7 @@ export interface ModelProviderView {
   verified: boolean;
   key_configured: boolean;
   key_source: "file" | "env";
+  key_masked?: string;
 }
 
 export interface ModelView {

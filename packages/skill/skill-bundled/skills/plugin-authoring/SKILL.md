@@ -14,10 +14,10 @@ plugin API, and nothing here applies to another project that happens to use
 packages.
 
 Everything in this repository that the kernel can spawn is a package under
-`packages/<group>/<pkg>/` with a `package.json` and a `src/index.ts`. The kernel
-resolves the package name from the profile's own `node_modules`, spawns it, and
-never imports it: a plugin talks to the rest of the deployment over capabilities
-only.
+`packages/<group>/<pkg>/` with a `package.json` and a `src/index.ts`. The owning
+bundle resolves the package from its own dependency tree into the generated row,
+the host spawns that entry, and nothing imports it: a plugin talks to the rest
+of the deployment over capabilities only.
 
 ## The three files that matter
 

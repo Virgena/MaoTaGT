@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { chmodSync, mkdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { dirname, join } from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
@@ -37,18 +37,38 @@ function keyFile(env: NodeJS.ProcessEnv = process.env): string {
   return join(home !== undefined && home.trim() !== "" ? home : join(homedir(), ".maota"), "api_key");
 }
 
-function storedKey(): string {
+function ownerOnly(path: string): void {
+  if (process.platform === "win32") return;
+  let mode: number;
   try {
-    return readFileSync(keyFile(), "utf8").trim();
-  } catch {
-    return "";
+    mode = statSync(path).mode;
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException | null)?.code === "ENOENT") return;
+    throw error;
+  }
+  if ((mode & 0o077) !== 0) {
+    throw new Error(`API key file ${path} is readable by other users (mode ${(mode & 0o777).toString(8)}); run chmod 600 on it`);
+  }
+}
+
+function storedKey(): string {
+  const path = keyFile();
+  ownerOnly(path);
+  try {
+    return readFileSync(path, "utf8").trim();
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException | null)?.code === "ENOENT") return "";
+    throw error;
   }
 }
 
 function storeKey(key: string): void {
   const path = keyFile();
-  mkdirSync(dirname(path), { recursive: true });
+  const dir = dirname(path);
+  mkdirSync(dir, { recursive: true, mode: 0o700 });
+  if (process.platform !== "win32") chmodSync(dir, 0o700);
   writeFileSync(path, key === "" ? "" : `${key}\n`, { mode: 0o600 });
+  if (process.platform !== "win32") chmodSync(path, 0o600);
 }
 
 function resolveKey(config: Record<string, unknown>, key_env: string): string {

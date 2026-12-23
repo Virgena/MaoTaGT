@@ -38,3 +38,58 @@
   padding: 4px 6px;
   border: 1px solid var(--mt-border);
 }
+
+.secret-text {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 0 3px;
+  border-radius: 4px;
+  background: color-mix(in srgb, var(--mt-warning) 16%, transparent);
+  font-family: var(--mt-mono);
+  font-size: 0.95em;
+  white-space: nowrap;
+  vertical-align: baseline;
+}
+
+.secret-value {
+  word-break: break-all;
+  white-space: normal;
+}
+
+.secret-toggle {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 16px;
+  height: 16px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--mt-text-muted);
+  cursor: pointer;
+  vertical-align: middle;
+}
+
+.secret-toggle:hover {
+  color: var(--mt-text);
+}
+
+.secret-toggle:focus-visible {
+  outline: 2px solid var(--mt-primary);
+  outline-offset: 1px;
+}
+
+.secret-toggle .secret-eye {
+  display: block;
+}
+
+.secret-toggle .secret-eye-hide,
+.secret-text.is-revealed .secret-eye-show {
+  display: none;
+}
+
+.secret-text.is-revealed .secret-eye-hide {
+  display: block;
+}

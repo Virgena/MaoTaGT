@@ -31,7 +31,6 @@ The generated profile config ships the row disabled; flip that key to `false`, o
 ```toml
 [plugins.hmr]
 disabled = false
-name = "@maota/hmr"
 [plugins.hmr.config]
 roots = ["<repo>/apps", "<repo>/packages"]
 ```

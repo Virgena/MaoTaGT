@@ -93,11 +93,33 @@ const withRuntime = renderConfig([], null, { command: "node", args: ["/nowhere/r
 assert.ok(withRuntime.includes("[kernel.runtime]"), "a runtime row renders on its own");
 assert.ok(withRuntime.includes('args = ["/nowhere/runtime.js"]'));
 assert.equal(withRuntime.includes("[kernel.host]"), false, "a runtime row never drags a host row in");
+assert.equal(
+  existsSync(join(generated, "node_modules")),
+  false,
+  "a profile should not get generated links for the packages its bundles own",
+);
 for (const row of base.rows) {
-  const link = join(generated, "node_modules", ...row.name.split("/"));
-  assert.ok(existsSync(join(link, "package.json")), `the profile does not link ${row.name}`);
-  assert.ok(sameDirectory(link, packageDir(row.name, row.root)), `${row.name} should come from ${row.bundle}`);
+  assert.ok(
+    body.includes(JSON.stringify(entryOf(row.name, row.root))),
+    `${row.id} should point at the entry resolved from ${row.bundle}`,
+  );
 }
+
+const staleHome = join(dir, "stale");
+const staleProfile = join(staleHome, "profiles", "default");
+const stalePath = join(staleProfile, "node_modules", "@maota", "model-openai");
+mkdirSync(stalePath, { recursive: true });
+writeFileSync(join(stalePath, "marker.txt"), "keep");
+await ensureProfile(staleHome, "default", appBootRoot);
+assert.equal(
+  readFileSync(join(stalePath, "marker.txt"), "utf8"),
+  "keep",
+  "an entry already sitting in the profile node_modules is left alone",
+);
+assert.ok(
+  readFileSync(join(staleProfile, "blmoadll.toml"), "utf8").includes("[plugins.model-openai]"),
+  "a stale profile entry does not stop the config from being generated",
+);
 
 const rewritten = readFileSync(config, "utf8");
 await ensureProfile(home, "default", appBootRoot);
@@ -197,8 +219,13 @@ writeJson(join(ownedProfile, "package.json"), {
   maota: { profile: { bundles: ["@scratch/owned"] } },
 });
 await ensureProfile(ownedHome, "default", scratch);
-assert.ok(readFileSync(join(ownedProfile, "blmoadll.toml"), "utf8").includes("[plugins.owned]"));
-assert.ok(sameDirectory(join(ownedProfile, "node_modules", ...ownedName.split("/")), ownedPlugin));
+const ownedConfig = readFileSync(join(ownedProfile, "blmoadll.toml"), "utf8");
+assert.ok(ownedConfig.includes("[plugins.owned]"));
+assert.ok(
+  ownedConfig.includes(JSON.stringify(entryOf(ownedName, ownedBundle))),
+  "a bundle-owned row should resolve its entry from the bundle, not from the profile",
+);
+assert.equal(existsSync(join(ownedProfile, "node_modules")), false, "ensureProfile should not create profile links");
 
 const broken = bundleFixture(scratch, "@scratch/broken", "not = [valid\n");
 const skipped = await resolveBundleRows(["@scratch/broken"], scratch, scratch);
@@ -219,4 +246,4 @@ assert.throws(() => entryOf("@scratch/missing", scratch), /cannot resolve the en
 assert.equal(renderConfig([]).includes("[plugins."), false, "an empty bundle list renders no rows");
 assert.ok(resolveKernelBin({ installed: null, root: repoRoot, env: {} as NodeJS.ProcessEnv }).length > 0);
 
-console.log("config ok: patch layers, bundle ownership, profile links, compatibility and user layer");
+console.log("config ok: patch layers, bundle ownership, resolved entries, compatibility and user layer");

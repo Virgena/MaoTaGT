@@ -5,6 +5,7 @@
 import { useT } from "../lib/i18n.ts";
 import type { AppInfo, Approval, ContextView, SessionMessage, SessionSummary } from "../lib/rpc.ts";
 import type { HostStatus } from "../lib/rpc.ts";
+import { maskTextSecrets } from "../lib/secretMask.ts";
 import type { TracePrefs } from "../tracePrefs.ts";
 import { ChatView } from "./ChatView.tsx";
 import { HostStatusStrip } from "./HostStatusStrip.tsx";
@@ -12,6 +13,7 @@ import type { LiveTurn } from "./MessageList.tsx";
 import { PluginsView } from "./PluginsView.tsx";
 import { SearchPalette } from "./SearchPalette.tsx";
 import { TaskBrowser } from "./TaskBrowser.tsx";
+import type { SessionAlert } from "./Sidebar.tsx";
 import { TasksView } from "./TasksView.tsx";
 
 export function MainPane({
@@ -24,6 +26,7 @@ export function MainPane({
   pinned,
   archived,
   names,
+  alerts,
   active,
   lives,
   messages,
@@ -60,6 +63,7 @@ export function MainPane({
   pinned: string[];
   archived: string[];
   names: Record<string, string>;
+  alerts: Record<string, SessionAlert>;
   active: { id: string; cwd: string } | null;
   lives: Record<string, LiveTurn>;
   messages: SessionMessage[];
@@ -88,7 +92,7 @@ export function MainPane({
   continuing?: boolean;
 }) {
   const t = useT();
-  const title = sessions.find((item) => item.id === active?.id)?.title || t("newChat");
+  const title = maskTextSecrets(sessions.find((item) => item.id === active?.id)?.title || t("newChat"));
   const searchable = sessions.filter((session) => !archived.includes(session.id));
 
   return (
@@ -99,6 +103,7 @@ export function MainPane({
           sessions={sessions}
           names={names}
           running={Object.keys(lives)}
+          alerts={alerts}
           pinned={pinned}
           archived={archived}
           activeId={active?.id ?? null}

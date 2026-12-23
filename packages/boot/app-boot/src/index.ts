@@ -1,4 +1,4 @@
-import { existsSync, lstatSync, mkdirSync, readFileSync, rmdirSync, statSync, symlinkSync, unlinkSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { homedir } from "node:os";
 import { dirname, join } from "node:path";
@@ -362,8 +362,16 @@ const HEADER: string[] = [
   "",
 ];
 
+function rowEntry(row: BundlePluginRow): string {
+  try {
+    return entryOf(row.name, row.root);
+  } catch (error) {
+    throw new Error(`maota: the row ${row.id} names ${row.name}: ${messageOf(error)}`);
+  }
+}
+
 export function renderConfig(
-  rows: readonly PluginRow[],
+  rows: readonly BundlePluginRow[],
   host: HostRow | null = null,
   runtime: HostRow | null = null,
 ): string {
@@ -383,7 +391,8 @@ export function renderConfig(
   for (const row of rows) {
     lines.push(`[plugins.${row.id}]`);
     if (row.disabled === true) lines.push("disabled = true");
-    lines.push(`name = ${tomlValue(row.name)}`);
+    lines.push(`command = ${tomlValue(process.execPath)}`);
+    lines.push(`args = [${tomlValue(rowEntry(row))}]`);
     if (row.config !== undefined) {
       lines.push(`[plugins.${row.id}.config]`);
       for (const [key, value] of Object.entries(row.config)) lines.push(`${key} = ${tomlValue(value)}`);
@@ -391,48 +400,6 @@ export function renderConfig(
     lines.push("");
   }
   return `${lines.join("\n").trimEnd()}\n`;
-}
-
-/// A Windows junction is a directory to Node: `lstat` reports a directory and
-/// `readlink` refuses it, so the only proof that the path already holds the
-/// directory we want is the file identity both stats share.
-function sameDirectory(link: string, target: string): boolean {
-  try {
-    const left = statSync(link);
-    const right = statSync(target);
-    return left.ino === right.ino && left.dev === right.dev;
-  } catch {
-    return false;
-  }
-}
-
-function linkPackage(dir: string, row: BundlePluginRow): void {
-  let target: string;
-  try {
-    target = packageDir(row.name, row.root);
-  } catch (error) {
-    throw new Error(`maota: the row ${row.id} names ${row.name}: ${messageOf(error)}`);
-  }
-  const link = join(dir, "node_modules", ...row.name.split("/"));
-  mkdirSync(dirname(link), { recursive: true });
-  if (lstatSync(link, { throwIfNoEntry: false }) !== undefined) {
-    if (sameDirectory(link, target)) return;
-    let dangling = false;
-    try {
-      statSync(link);
-    } catch {
-      dangling = true;
-    }
-    if (!dangling) {
-      throw new Error(`maota: ${link} already exists and is not the link to ${target}; move it, then boot again`);
-    }
-    try {
-      rmdirSync(link);
-    } catch {
-      unlinkSync(link);
-    }
-  }
-  symlinkSync(target, link, process.platform === "win32" ? "junction" : "dir");
 }
 
 /// The runtime row this launch would write. A checkout where the runtime
@@ -471,7 +438,6 @@ export async function ensureProfile(
   }
   const resolved = await resolveBundleRows(bundlesOfProfile(dir, profile), root, dir);
   for (const warning of resolved.warnings) process.stderr.write(`MaoTa: skipped ${warning}\n`);
-  for (const row of resolved.rows) linkPackage(dir, row);
   const rendered = renderConfig(resolved.rows, null, runtimeRow(root, dir, profile));
   const target = join(dir, GENERATED);
   if (!existsSync(target) || readFileSync(target, "utf8") !== rendered) {

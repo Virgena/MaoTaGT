@@ -21,7 +21,7 @@ Every directory under `packages/` is a package, and each one carries one duty: a
 <a id="packages"></a>
 ## Packages
 
-Each profile writes its own `$MAOTA_HOME/profiles/<name>/blmoadll.toml`, one row per spawned package: the row states the package to run and nothing else, the kernel resolves that name out of the profile's own `node_modules`, and the capability comes from the process itself.
+Each profile writes its own `$MAOTA_HOME/profiles/<name>/blmoadll.toml`, one row per spawned package: the row points at the entry resolved from the dependency tree of the bundle that owns it, the capability comes from the process itself, and the profile's own `node_modules` holds only bundles installed there.
 
 | Package | Directory | Capability | Role |
 |---|---|---|---|

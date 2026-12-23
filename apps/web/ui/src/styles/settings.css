@@ -310,7 +310,8 @@
 }
 
 #settings-section-general .settings-item,
-#settings-section-appearance .settings-item {
+#settings-section-appearance .settings-item,
+#settings-section-conversation .settings-item {
   padding-block: var(--mt-space-2);
 }
 

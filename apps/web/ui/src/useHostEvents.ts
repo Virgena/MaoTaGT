@@ -1,6 +1,7 @@
 import { useCallback, type Dispatch, type MutableRefObject, type SetStateAction } from "react";
 
 import { applyEvent, type LiveTurn } from "./components/MessageList.tsx";
+import type { SessionAlert } from "./components/Sidebar.tsx";
 import { errorText, failureText } from "./lib/errors.ts";
 import type { Approval, HostEvent, HostStatus } from "./lib/rpc.ts";
 import type { SettingsView, WorkspaceView } from "./lib/rpc.ts";
@@ -15,6 +16,7 @@ export function useHostEvents({
   openSession,
   rebuildApprovals,
   refreshSessions,
+  setAlerts,
   setApprovals,
   setLives,
   setPending,
@@ -30,6 +32,7 @@ export function useHostEvents({
   openSession: (id: string, cwd: string) => Promise<void>;
   rebuildApprovals: (sessionId: string) => Promise<void>;
   refreshSessions: () => Promise<void>;
+  setAlerts: Dispatch<SetStateAction<Record<string, SessionAlert>>>;
   setApprovals: Dispatch<SetStateAction<Approval[]>>;
   setLives: Dispatch<SetStateAction<Record<string, LiveTurn>>>;
   setPending: Dispatch<SetStateAction<string | null>>;
@@ -80,6 +83,12 @@ export function useHostEvents({
       const sessionId = event.session_id ?? "";
       if (sessionId === "") return;
       turns.current.set(turnId, sessionId);
+      setAlerts((prev) => {
+        if (prev[sessionId] === undefined) return prev;
+        const next = { ...prev };
+        delete next[sessionId];
+        return next;
+      });
       setLives((prev) => ({
         ...prev,
         [sessionId]: {
@@ -108,6 +117,22 @@ export function useHostEvents({
         delete next[sessionId];
         return next;
       });
+      const failed =
+        event.event === "turn.error" ||
+        event.failure !== undefined ||
+        event.reason === "model_error" ||
+        event.reason === "aborted" ||
+        event.reason === "refused";
+      setAlerts((prev) => {
+        if (event.event === "turn.cancelled") {
+          if (prev[sessionId] === undefined) return prev;
+          const next = { ...prev };
+          delete next[sessionId];
+          return next;
+        }
+        const alert: SessionAlert = failed ? "error" : "done";
+        return prev[sessionId] === alert ? prev : { ...prev, [sessionId]: alert };
+      });
       setPending(null);
       if (event.event === "turn.error") {
         setFailure({ session: sessionId, text: errorText(event.code ?? -32603, event.message ?? "") });
@@ -135,6 +160,7 @@ export function useHostEvents({
     openSession,
     rebuildApprovals,
     refreshSessions,
+    setAlerts,
     setApprovals,
     setFailure,
     setLives,

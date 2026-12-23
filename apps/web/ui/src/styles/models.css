@@ -253,6 +253,13 @@
   white-space: nowrap;
 }
 
+.models-provider-key {
+  color: var(--mt-text-muted);
+  font-family: var(--mt-font-mono, ui-monospace, monospace);
+  font-size: var(--mt-fs-xs);
+  white-space: nowrap;
+}
+
 .models-provider-side {
   display: flex;
   flex: none;

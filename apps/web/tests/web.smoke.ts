@@ -540,6 +540,9 @@ await check("models: provider and model persist", async () => {
     "saving a model should return it",
   );
   const listed = await call("models.list");
+  const providerView = (listed.providers as Array<{ id: string; key_masked?: string }>).find((item) => item.id === provider.id);
+  assert.equal(providerView?.key_masked, "••••••••", "the provider view should carry a masked key preview");
+  assert.equal(JSON.stringify(listed).includes("sk-smoke"), false, "the provider view should never carry the full key");
   assert.ok(
     listed.models.some((item: { provider?: string; model?: string }) => item.provider === provider.id && item.model === "smoke-model"),
     "the saved model should still be listed",

@@ -16,6 +16,7 @@ import {
 } from "../execution.ts";
 import { useT, type MessageKey } from "../lib/i18n.ts";
 import type { Approval, SessionSummary } from "../lib/rpc.ts";
+import { maskTextSecrets } from "../lib/secretMask.ts";
 import { ApprovalCard } from "./ApprovalCard.tsx";
 import { SubagentCard, SubagentLink } from "./SubagentCard.tsx";
 import { TraceFlow, type TraceFlowProps } from "./TraceFlow.tsx";
@@ -32,9 +33,8 @@ const ACTION_KEY: Record<ToolKind, MessageKey> = {
 };
 
 function contentText(value: unknown): string {
-  if (typeof value === "string") return value;
-  if (value === undefined) return "";
-  return JSON.stringify(value, null, 2);
+  const text = typeof value === "string" ? value : value === undefined ? "" : JSON.stringify(value, null, 2);
+  return maskTextSecrets(text);
 }
 
 function StatusMark({ tool }: { tool: LiveTool }) {
@@ -57,8 +57,7 @@ function ContentField({
 }) {
   const t = useT();
   const text = contentText(value);
-  const shown = text === "" ? empty : text;
-  return (
+  const shown = text === "" ? empty : text;  return (
     <div className="trace-field">
       <div className="trace-field-head">
         <span>{label}</span>
@@ -120,7 +119,7 @@ function ToolTrace({
       >
         <StatusMark tool={tool} />
         <span className="trace-action">{t(ACTION_KEY[kind])}</span>
-        {target === "" ? null : <code className="trace-target">{target}</code>}
+        {target === "" ? null : <code className="trace-target">{maskTextSecrets(target)}</code>}
         {duration === "" ? null : <span className="trace-duration">{duration}</span>}
         <mao-icon name={open ? "chevron-down" : "chevron-right"} size={14} className="trace-caret" />
       </button>
@@ -166,7 +165,7 @@ export function RunStatus({ live, className = "" }: { live: LiveTurn | null; cla
     <div className={`run-status ${className}`.trim()} aria-live="polite">
       <span className="trace-spinner" aria-hidden="true" />
       <span>{label}</span>
-      {target === "" ? null : <code>{target}</code>}
+      {target === "" ? null : <code>{maskTextSecrets(target)}</code>}
     </div>
   );
 }

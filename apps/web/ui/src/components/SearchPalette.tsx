@@ -2,6 +2,7 @@ import { useState } from "react";
 
 import { useT } from "../lib/i18n.ts";
 import type { SessionSummary } from "../lib/rpc.ts";
+import { maskTextSecrets } from "../lib/secretMask.ts";
 import { projectLabel } from "./Sidebar.tsx";
 
 export function SearchPalette({
@@ -51,7 +52,7 @@ export function SearchPalette({
           {hits.length === 0 ? <div className="palette-empty">{t("noChats")}</div> : <div className="palette-group" role="heading" aria-level={2}>{t("chats")}</div>}
           {hits.map((session) => (
             <button key={session.id} type="button" className="palette-item is-result" onClick={() => onPick(session)}>
-              <span className="palette-name">{session.title === "" ? t("newChat") : session.title}</span>
+              <span className="palette-name">{session.title === "" ? t("newChat") : maskTextSecrets(session.title)}</span>
               <span className="palette-where">
                 {projectLabel(session.cwd, t("defaultProject"), names[session.cwd] ?? "")}
               </span>
