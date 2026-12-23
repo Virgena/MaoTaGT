@@ -281,6 +281,8 @@ export interface HostEvent {
   ok?: boolean;
   output?: unknown;
   steps?: number;
+  output_tokens?: number;
+  duration_ms?: number;
   code?: number;
   message?: string;
   request_id?: string;

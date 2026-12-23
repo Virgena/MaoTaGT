@@ -329,7 +329,7 @@ export async function runAgent(params: any, ctx: Call): Promise<void> {
             await record("PreModel", { ...self, step: step.step });
             flush();
             try {
-              const message = await chatStream(
+              const reply = await chatStream(
                 ctx,
                 step.state.messages,
                 modelTools,
@@ -338,9 +338,12 @@ export async function runAgent(params: any, ctx: Call): Promise<void> {
                 step.delta,
                 { id: sessionId, cwd: cwd ?? "", step: step.step },
               );
+              if (reply.outputTokens !== undefined) {
+                stream.push({ type: "usage", output_tokens: reply.outputTokens, duration_ms: reply.durationMs });
+              }
               await record("PostModel", { ...self, step: step.step, ok: true });
               flush();
-              return message;
+              return reply.message;
             } catch (error) {
               await record("PostModel", { ...self, step: step.step, ok: false });
               flush();

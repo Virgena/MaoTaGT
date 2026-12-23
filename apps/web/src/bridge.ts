@@ -25,6 +25,8 @@ interface LoopEvent {
   output?: unknown;
   steps?: number;
   reason?: string;
+  output_tokens?: number;
+  duration_ms?: number;
   failure?: HostFailure;
 }
 
@@ -183,6 +185,14 @@ export function createBridge(channel: Channel, capabilities: Record<string, unkn
         // An attempt that is being replaced is announced rather than silently
         // overwritten, so the page can take back what it already showed.
         emit({ event: "retract", turn_id: turnId, reason: String(event.reason ?? "") });
+        return false;
+      case "usage":
+        emit({
+          event: "usage",
+          turn_id: turnId,
+          output_tokens: typeof event.output_tokens === "number" ? event.output_tokens : 0,
+          duration_ms: typeof event.duration_ms === "number" ? event.duration_ms : 0,
+        });
         return false;
       case "done":
         emit({

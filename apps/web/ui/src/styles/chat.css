@@ -14,6 +14,27 @@
   border-bottom: 1px solid var(--mt-border);
 }
 
+.chat-title-group {
+  display: flex;
+  flex: 1;
+  align-items: baseline;
+  gap: var(--mt-space-2);
+  min-width: 0;
+}
+
+.chat-title-group .chat-title {
+  flex: 0 1 auto;
+  min-width: 0;
+}
+
+.chat-title-stats {
+  flex: none;
+  color: var(--mt-text-muted);
+  font-size: var(--mt-fs-xs);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
 .chat-title {
   overflow: hidden;
   font-size: var(--mt-fs-md);

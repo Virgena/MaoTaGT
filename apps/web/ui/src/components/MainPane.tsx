@@ -5,6 +5,7 @@
 import { useT } from "../lib/i18n.ts";
 import type { AppInfo, Approval, ContextView, SessionMessage, SessionSummary } from "../lib/rpc.ts";
 import type { HostStatus } from "../lib/rpc.ts";
+import type { TracePrefs } from "../tracePrefs.ts";
 import { ChatView } from "./ChatView.tsx";
 import { HostStatusStrip } from "./HostStatusStrip.tsx";
 import type { LiveTurn } from "./MessageList.tsx";
@@ -32,6 +33,7 @@ export function MainPane({
   context,
   onCompact,
   spawned,
+  trace,
   palette,
   onPalette,
   onNew,
@@ -65,6 +67,7 @@ export function MainPane({
   context: ContextView | null;
   onCompact: () => void;
   spawned: Record<string, SessionSummary[]>;
+  trace: TracePrefs;
   palette: boolean;
   onPalette: (open: boolean) => void;
   onNew: (cwd: string) => void;
@@ -121,6 +124,7 @@ export function MainPane({
           context={context}
           onCompact={onCompact}
           spawned={spawned}
+          trace={trace}
           onRetry={onRetry}
           onOpenWorktree={onOpenWorktree}
           onAnswer={onAnswer}

@@ -7,6 +7,8 @@ interface Step {
   reasoning?: string;
   tool?: string;
   args?: unknown;
+  usage?: unknown;
+  delay_ms?: number;
   fail?: { status?: number; body?: string; retry_after_ms?: number };
 }
 
@@ -41,6 +43,9 @@ async function chat(_params: AdapterChatRequest, ctx: Parameters<NonNullable<Def
     return;
   }
   if (planned.fail !== undefined) throw failure(planned);
+  if (typeof planned.delay_ms === "number" && planned.delay_ms > 0) {
+    await new Promise((resolve) => setTimeout(resolve, planned.delay_ms));
+  }
   if (typeof planned.reasoning === "string" && planned.reasoning !== "") {
     ctx.stream.push({ type: "reasoning", text: planned.reasoning });
   }
@@ -49,7 +54,11 @@ async function chat(_params: AdapterChatRequest, ctx: Parameters<NonNullable<Def
       ctx.stream.push({ type: "delta", text: piece });
       await new Promise((resolve) => setImmediate(resolve));
     }
-    ctx.stream.push({ type: "message", message: { role: "assistant", content: planned.text } });
+    ctx.stream.push({
+      type: "message",
+      message: { role: "assistant", content: planned.text },
+      ...(planned.usage === undefined ? {} : { usage: planned.usage }),
+    });
     return;
   }
   if (typeof planned.tool === "string") {
@@ -60,6 +69,7 @@ async function chat(_params: AdapterChatRequest, ctx: Parameters<NonNullable<Def
         content: null,
         tool_calls: [{ id: `call_${step - 1}`, type: "function", function: { name: planned.tool, arguments: JSON.stringify(planned.args ?? {}) } }],
       },
+      ...(planned.usage === undefined ? {} : { usage: planned.usage }),
     });
     return;
   }

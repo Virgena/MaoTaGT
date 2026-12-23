@@ -2,6 +2,7 @@ import { useEffect, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 
 import {
+  formatDuration,
   groupTraceTools,
   reasoningElapsed,
   toolElapsed,
@@ -17,6 +18,7 @@ import { useT, type MessageKey } from "../lib/i18n.ts";
 import type { Approval, SessionSummary } from "../lib/rpc.ts";
 import { ApprovalCard } from "./ApprovalCard.tsx";
 import { SubagentCard, SubagentLink } from "./SubagentCard.tsx";
+import { TraceFlow, type TraceFlowProps } from "./TraceFlow.tsx";
 
 const ACTION_KEY: Record<ToolKind, MessageKey> = {
   read: "actionRead",
@@ -33,12 +35,6 @@ function contentText(value: unknown): string {
   if (typeof value === "string") return value;
   if (value === undefined) return "";
   return JSON.stringify(value, null, 2);
-}
-
-function duration(ms: number | undefined): string {
-  if (ms === undefined) return "";
-  if (ms < 1000) return `${Math.max(0, Math.round(ms))}ms`;
-  return `${(ms / 1000).toFixed(1)}s`;
 }
 
 function StatusMark({ tool }: { tool: LiveTool }) {
@@ -112,7 +108,8 @@ function ToolTrace({
   const t = useT();
   const kind = toolKind(tool.tool);
   const target = toolTarget(tool.tool, tool.args);
-  const elapsed = duration(toolElapsed(tool));
+  const elapsed = toolElapsed(tool);
+  const duration = elapsed === undefined ? "" : formatDuration(elapsed);
   return (
     <div className={`trace-tool is-${toolStatus(tool)}`}>
       <button
@@ -124,7 +121,7 @@ function ToolTrace({
         <StatusMark tool={tool} />
         <span className="trace-action">{t(ACTION_KEY[kind])}</span>
         {target === "" ? null : <code className="trace-target">{target}</code>}
-        {elapsed === "" ? null : <span className="trace-duration">{elapsed}</span>}
+        {duration === "" ? null : <span className="trace-duration">{duration}</span>}
         <mao-icon name={open ? "chevron-down" : "chevron-right"} size={14} className="trace-caret" />
       </button>
       {open ? (
@@ -164,7 +161,7 @@ export function RunStatus({ live, className = "" }: { live: LiveTurn | null; cla
   const current = [...live.tools].reverse().find((tool) => tool.ok === undefined);
   const kind = current === undefined ? null : toolKind(current.tool);
   const target = current === undefined ? "" : toolTarget(current.tool, current.args);
-  const label = kind === null ? (live.text === "" ? t("thinkingNow") : t("generatingNow")) : t(ACTION_KEY[kind]);
+  const label = kind === null ? (live.text === "" ? t("thinkingNow") : t("generatingNow")) : ACTION_KEY[kind];
   return (
     <div className={`run-status ${className}`.trim()} aria-live="polite">
       <span className="trace-spinner" aria-hidden="true" />
@@ -174,7 +171,7 @@ export function RunStatus({ live, className = "" }: { live: LiveTurn | null; cla
   );
 }
 
-export function ExecutionTrace({
+function LegacyTrace({
   tools,
   running,
   step,
@@ -184,32 +181,18 @@ export function ExecutionTrace({
   reasoningMs,
   reasoningStartedAt,
   approvals,
-  subagents,
-  spawned,
+  subagents = [],
+  spawned = {},
   cwd,
   onAnswer,
-}: {
-  tools: LiveTool[];
-  running: boolean;
-  step?: number;
-  startedAt?: number;
-  endedAt?: number;
-  reasoning?: string;
-  reasoningMs?: number;
-  reasoningStartedAt?: number;
-  approvals: Approval[];
-  subagents?: LiveSubagent[];
-  spawned?: Record<string, SessionSummary[]>;
-  cwd: string;
-  onAnswer: (id: string, decision: "allow" | "deny") => void;
-}) {
+  onOpenText,
+}: Omit<TraceFlowProps, "prefs"> & { onOpenText: (title: string, text: string) => void }) {
   const t = useT();
   const failed = tools.some((tool) => tool.ok === false) || approvals.length > 0;
   const [open, setOpen] = useState(running || failed);
   const [thinkingOpen, setThinkingOpen] = useState(false);
   const [groupOpen, setGroupOpen] = useState<Record<string, boolean>>({});
   const [toolOpen, setToolOpen] = useState<Record<string, boolean>>({});
-  const [fullText, setFullText] = useState<{ title: string; text: string } | null>(null);
   const [now, setNow] = useState(Date.now());
 
   useEffect(() => {
@@ -220,14 +203,6 @@ export function ExecutionTrace({
   useEffect(() => {
     setOpen(running || failed);
   }, [failed, running]);
-  useEffect(() => {
-    if (fullText === null) return;
-    const close = (event: KeyboardEvent): void => {
-      if (event.key === "Escape") setFullText(null);
-    };
-    window.addEventListener("keydown", close);
-    return () => window.removeEventListener("keydown", close);
-  }, [fullText]);
 
   const approvalsByCall = new Map<string, Approval[]>();
   for (const approval of approvals) {
@@ -246,87 +221,108 @@ export function ExecutionTrace({
       tool={tool}
       open={toolExpanded(tool)}
       onToggle={() => setToolOpen((current) => ({ ...current, [tool.id]: !toolExpanded(tool) }))}
-      onOpenText={(title, text) => setFullText({ title, text })}
+      onOpenText={onOpenText}
       approvals={approvalsByCall.get(tool.id) ?? []}
-      subagents={(subagents ?? []).filter((subagent) => subagent.call_id !== "" && subagent.call_id === tool.id)}
-      spawned={spawned?.[tool.id] ?? []}
+      subagents={subagents.filter((subagent) => subagent.call_id !== "" && subagent.call_id === tool.id)}
+      spawned={spawned[tool.id] ?? []}
       cwd={cwd}
       onAnswer={onAnswer}
     />
   );
 
   return (
-    <>
-      <section className="execution-record" aria-label={t("executionRecord")}>
-        <div className="execution-head">
-          <button
-            type="button"
-            className="execution-toggle"
-            aria-expanded={open}
-            onClick={() => setOpen((current) => !current)}
-          >
-            <span className={`execution-state is-${running ? "running" : failed ? "failed" : "done"}`}>
-              {running ? t("traceRunning") : failed ? t("traceFailed") : t("executionComplete")}
-            </span>
-            {step === undefined || step === 0 ? null : <span>{t("traceSteps", { n: step })}</span>}
-            <span>{t("traceTools", { n: tools.length })}</span>
-            {elapsed === undefined ? null : <span className="trace-duration">{duration(elapsed)}</span>}
-            <mao-icon name={open ? "chevron-down" : "chevron-right"} size={14} className="trace-caret" />
-          </button>
-        </div>
+    <section className="execution-record" aria-label={t("executionRecord")}>
+      <div className="execution-head">
+        <button
+          type="button"
+          className="execution-toggle"
+          aria-expanded={open}
+          onClick={() => setOpen((current) => !current)}
+        >
+          <span className={`execution-state is-${running ? "running" : failed ? "failed" : "done"}`}>
+            {running ? t("traceRunning") : failed ? t("traceFailed") : t("executionComplete")}
+          </span>
+          {step === undefined || step === 0 ? null : <span>{t("traceSteps", { n: step })}</span>}
+          <span>{t("traceTools", { n: tools.length })}</span>
+          {elapsed === undefined ? null : <span className="trace-duration">{formatDuration(elapsed)}</span>}
+          <mao-icon name={open ? "chevron-down" : "chevron-right"} size={14} className="trace-caret" />
+        </button>
+      </div>
 
-        {open ? (
-          <div className="execution-body">
-            {running || reasoning !== undefined ? (
-              <div className={`trace-thinking${thinkingOpen ? " is-open" : ""}`}>
+      {open ? (
+        <div className="execution-body">
+          {running || reasoning !== undefined ? (
+            <div className={`trace-thinking${thinkingOpen ? " is-open" : ""}`}>
+              <button
+                type="button"
+                className="trace-thinking-head"
+                aria-expanded={thinkingOpen}
+                disabled={reasoning === undefined || reasoning.trim() === ""}
+                onClick={() => setThinkingOpen((current) => !current)}
+              >
+                <span>
+                  {running
+                    ? t("thinkingNow")
+                    : t("thoughtFor", { n: Math.max(1, Math.round(thought / 1000)) })}
+                </span>
+                {reasoning === undefined || reasoning.trim() === "" ? null : (
+                  <mao-icon
+                    name={thinkingOpen ? "chevron-down" : "chevron-right"}
+                    size={14}
+                    className="trace-caret"
+                  />
+                )}
+              </button>
+              {thinkingOpen && reasoning !== undefined && reasoning.trim() !== "" ? (
+                <pre className="trace-thinking-content">{reasoning}</pre>
+              ) : null}
+            </div>
+          ) : null}
+
+          {entries.map((entry) => {
+            if (entry.kind === "tool") return renderTool(entry.tool);
+            const expanded = groupOpen[entry.id] ?? false;
+            return (
+              <div key={entry.id} className="trace-group">
                 <button
                   type="button"
-                  className="trace-thinking-head"
-                  aria-expanded={thinkingOpen}
-                  disabled={reasoning === undefined || reasoning.trim() === ""}
-                  onClick={() => setThinkingOpen((current) => !current)}
+                  className="trace-group-head"
+                  aria-expanded={expanded}
+                  onClick={() => setGroupOpen((current) => ({ ...current, [entry.id]: !expanded }))}
                 >
-                  <span>
-                    {running
-                      ? t("thinkingNow")
-                      : t("thoughtFor", { n: Math.max(1, Math.round(thought / 1000)) })}
-                  </span>
-                  {reasoning === undefined || reasoning.trim() === "" ? null : (
-                    <mao-icon
-                      name={thinkingOpen ? "chevron-down" : "chevron-right"}
-                      size={14}
-                      className="trace-caret"
-                    />
-                  )}
+                  <mao-icon name={expanded ? "chevron-down" : "chevron-right"} size={14} />
+                  <span>{t("explored", { n: entry.tools.length })}</span>
                 </button>
-                {thinkingOpen && reasoning !== undefined && reasoning.trim() !== "" ? (
-                  <pre className="trace-thinking-content">{reasoning}</pre>
-                ) : null}
+                {expanded ? <div className="trace-group-body">{entry.tools.map(renderTool)}</div> : null}
               </div>
-            ) : null}
+            );
+          })}
+        </div>
+      ) : null}
+    </section>
+  );
+}
 
-            {entries.map((entry) => {
-              if (entry.kind === "tool") return renderTool(entry.tool);
-              const expanded = groupOpen[entry.id] ?? false;
-              return (
-                <div key={entry.id} className="trace-group">
-                  <button
-                    type="button"
-                    className="trace-group-head"
-                    aria-expanded={expanded}
-                    onClick={() => setGroupOpen((current) => ({ ...current, [entry.id]: !expanded }))}
-                  >
-                    <mao-icon name={expanded ? "chevron-down" : "chevron-right"} size={14} />
-                    <span>{t("explored", { n: entry.tools.length })}</span>
-                  </button>
-                  {expanded ? <div className="trace-group-body">{entry.tools.map(renderTool)}</div> : null}
-                </div>
-              );
-            })}
-          </div>
-        ) : null}
-      </section>
+export function ExecutionTrace(props: TraceFlowProps) {
+  const t = useT();
+  const [fullText, setFullText] = useState<{ title: string; text: string } | null>(null);
+  useEffect(() => {
+    if (fullText === null) return;
+    const close = (event: KeyboardEvent): void => {
+      if (event.key === "Escape") setFullText(null);
+    };
+    window.addEventListener("keydown", close);
+    return () => window.removeEventListener("keydown", close);
+  }, [fullText]);
+  const openText = (title: string, text: string): void => setFullText({ title, text });
 
+  return (
+    <>
+      {props.prefs.progress === "off" ? (
+        <LegacyTrace {...props} onOpenText={openText} />
+      ) : (
+        <TraceFlow {...props} onOpenText={openText} />
+      )}
       {fullText === null ? null : createPortal(
         <div
           className="trace-full-scrim"

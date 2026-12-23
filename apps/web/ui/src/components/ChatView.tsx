@@ -1,8 +1,10 @@
 import type { AppInfo, Approval, ContextView, SessionMessage, SessionSummary } from "../lib/rpc.ts";
 import { useT } from "../lib/i18n.ts";
+import type { TracePrefs } from "../tracePrefs.ts";
 import { Composer } from "./Composer.tsx";
 import { RunStatus } from "./ExecutionTrace.tsx";
 import { MessageList, type LiveTurn } from "./MessageList.tsx";
+import { TitleResponseStats } from "./ResponseStats.tsx";
 
 export function ChatView({
   info,
@@ -17,6 +19,7 @@ export function ChatView({
   context,
   onCompact,
   spawned,
+  trace,
   onRetry,
   onOpenWorktree,
   onAnswer,
@@ -36,6 +39,7 @@ export function ChatView({
   context: ContextView | null;
   onCompact: () => void;
   spawned: Record<string, SessionSummary[]>;
+  trace: TracePrefs;
   onRetry: () => void;
   onOpenWorktree: (path: string) => Promise<void>;
   onAnswer: (id: string, decision: "allow" | "deny") => void;
@@ -44,6 +48,7 @@ export function ChatView({
 }) {
   const t = useT();
   const idle = messages.length === 0 && pending === null && live === null;
+  const legacyStatus = trace.progress === "off";
 
   const composer = (
     <Composer
@@ -64,8 +69,11 @@ export function ChatView({
     <main className="chat">
       {session === null ? null : (
         <header className="chat-head">
-          <span className="chat-title">{title}</span>
-          <RunStatus live={live} className="chat-run-status" />
+          <div className="chat-title-group">
+            <span className="chat-title">{title}</span>
+            <TitleResponseStats live={live} trace={trace} />
+          </div>
+          {legacyStatus ? <RunStatus live={live} className="chat-run-status" /> : null}
         </header>
       )}
 
@@ -92,6 +100,7 @@ export function ChatView({
             approvals={approvals}
             spawned={spawned}
             cwd={session?.cwd ?? ""}
+            trace={trace}
             onAnswer={onAnswer}
           />
           {failure === null ? null : (
@@ -100,7 +109,7 @@ export function ChatView({
               <span>{failure}</span>
             </div>
           )}
-          <RunStatus live={live} className="composer-run-status" />
+          {legacyStatus ? <RunStatus live={live} className="composer-run-status" /> : null}
           {composer}
         </>
       )}

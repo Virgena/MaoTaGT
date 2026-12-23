@@ -30,7 +30,7 @@ export interface TurnResult {
 }
 
 export interface TurnEvent {
-  type: "queued" | "start" | "text" | "reasoning" | "tool_call" | "tool_result" | "done" | "error";
+  type: "queued" | "start" | "text" | "reasoning" | "tool_call" | "tool_result" | "usage" | "done" | "error";
   turn_id: string;
   session_id: string;
   source: TurnSource;
@@ -43,6 +43,8 @@ export interface TurnEvent {
   output?: unknown;
   steps?: number;
   reason?: string;
+  output_tokens?: number;
+  duration_ms?: number;
   code?: number;
   message?: string;
 }

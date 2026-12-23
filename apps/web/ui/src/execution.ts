@@ -34,6 +34,8 @@ export interface LiveTurn {
   subagents: LiveSubagent[];
   running: boolean;
   startedAt: number;
+  outputTokens: number;
+  tokensPerSecond: number | null;
 }
 
 export type ToolKind =

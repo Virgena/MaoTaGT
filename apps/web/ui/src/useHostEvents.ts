@@ -93,6 +93,8 @@ export function useHostEvents({
           subagents: [],
           running: true,
           startedAt: Date.now(),
+          outputTokens: 0,
+          tokensPerSecond: null,
         },
       }));
       return;

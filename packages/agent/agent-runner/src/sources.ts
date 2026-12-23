@@ -69,5 +69,7 @@ export function eventOf(value: unknown, turnId: string, sessionId: string, sourc
   if (raw.output !== undefined) event.output = raw.output;
   if (typeof raw.steps === "number") event.steps = raw.steps;
   if (typeof raw.reason === "string") event.reason = raw.reason;
+  if (typeof raw.output_tokens === "number") event.output_tokens = raw.output_tokens;
+  if (typeof raw.duration_ms === "number") event.duration_ms = raw.duration_ms;
   return event;
 }

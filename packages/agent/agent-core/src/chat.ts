@@ -25,6 +25,22 @@ export interface SessionRef {
   step: number;
 }
 
+export interface ChatStreamResult {
+  message: Message;
+  durationMs: number;
+  outputTokens?: number;
+}
+
+export function outputTokensOf(usage: unknown): number | undefined {
+  if (usage === null || typeof usage !== "object" || Array.isArray(usage)) return undefined;
+  const raw = usage as Record<string, unknown>;
+  for (const key of ["completion_tokens", "output_tokens"]) {
+    const value = raw[key];
+    if (typeof value === "number" && Number.isFinite(value) && value >= 0) return value;
+  }
+  return undefined;
+}
+
 export async function chatStream(
   ctx: Call,
   messages: readonly Message[],
@@ -33,7 +49,8 @@ export async function chatStream(
   signal: AbortSignal,
   delta: (chunk: ChatDelta) => void,
   session: SessionRef,
-): Promise<Message> {
+): Promise<ChatStreamResult> {
+  const startedAt = Date.now();
   const stream = await ctx.channel.stream(
     "model",
     "chat",
@@ -41,6 +58,7 @@ export async function chatStream(
     { signal },
   );
   let final: Message | undefined;
+  let usage: unknown;
   let failure: ModelFailureError | undefined;
   for await (const chunk of stream) {
     if (signal.aborted) break;
@@ -48,21 +66,26 @@ export async function chatStream(
       type?: unknown;
       text?: unknown;
       message?: Message;
+      usage?: unknown;
       failure?: unknown;
       phase?: unknown;
     } | null;
     if (event?.type === "delta" && typeof event.text === "string") delta({ text: event.text });
     else if (event?.type === "reasoning" && typeof event.text === "string") delta({ reasoning: event.text });
     else if (event?.type === "retry" && event.phase === "scheduled") delta({ retract: kindOf(event.failure) });
-    else if (event?.type === "message" && event.message) final = event.message;
-    else if (event?.type === "error") failure = reported(event.failure, event);
+    else if (event?.type === "message" && event.message) {
+      final = event.message;
+      usage = event.usage;
+    } else if (event?.type === "error") failure = reported(event.failure, event);
   }
+  const durationMs = Math.max(0, Date.now() - startedAt);
   if (!final) {
     if (failure !== undefined) throw failure;
     if (signal.aborted) throw new CallError(-32013, "cancelled");
     throw new CallError(-32603, "model router returned no message");
   }
-  return final;
+  const outputTokens = outputTokensOf(usage);
+  return { message: final, durationMs, ...(outputTokens === undefined ? {} : { outputTokens }) };
 }
 
 /// The kind is the label a transcript quotes when it takes an answer back, so a

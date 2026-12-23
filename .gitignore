@@ -5,6 +5,7 @@ dist/
 !apps/web/ui/src/lib/
 
 apps/desktop/*.syso
+apps/desktop/bootstrap/ui/
 /maota.exe
 /.maota/
 /.cache/

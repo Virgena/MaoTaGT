@@ -218,6 +218,7 @@ async function chat(params: AdapterChatRequest, ctx: Call): Promise<void> {
   const decoder = new TextDecoder();
   const parser = new SseFrames();
   let content = "";
+  let usage: Record<string, unknown> | undefined;
   const toolCalls: ToolCall[] = [];
   const active = new Map<number, { id: string; name: string; json: string }>();
   let done = false;
@@ -226,11 +227,17 @@ async function chat(params: AdapterChatRequest, ctx: Call): Promise<void> {
       const next = await idle.guard(() => reader.read());
       if (next.done) break;
       for (const frame of parser.push(decoder.decode(next.value, { stream: true }))) {
+        const frameUsage = usageOfFrame(frame);
+        if (frameUsage !== undefined) usage = { ...usage, ...frameUsage };
         done = apply(frame, ctx, active, toolCalls, (text) => { content += text; }, (text) => ctx.stream?.push({ type: "reasoning", text })) || done;
       }
       if (done) break;
     }
-    if (!done) for (const frame of parser.end()) done = apply(frame, ctx, active, toolCalls, (text) => { content += text; }, (text) => ctx.stream?.push({ type: "reasoning", text })) || done;
+    if (!done) for (const frame of parser.end()) {
+      const frameUsage = usageOfFrame(frame);
+      if (frameUsage !== undefined) usage = { ...usage, ...frameUsage };
+      done = apply(frame, ctx, active, toolCalls, (text) => { content += text; }, (text) => ctx.stream?.push({ type: "reasoning", text })) || done;
+    }
   } catch (error) {
     throw transport(error, idle.timedOut);
   } finally {
@@ -238,7 +245,23 @@ async function chat(params: AdapterChatRequest, ctx: Call): Promise<void> {
   }
   if (!done) throw new CallError(MODEL_FAILURE.transport, "Anthropic stream ended before message_stop");
   if (content === "" && toolCalls.length === 0) throw new CallError(MODEL_FAILURE.empty, "Anthropic returned no content");
-  ctx.stream.push({ type: "message", message: { role: "assistant", content: content === "" ? null : content, ...(toolCalls.length === 0 ? {} : { tool_calls: toolCalls }) } });
+  ctx.stream.push({
+    type: "message",
+    message: { role: "assistant", content: content === "" ? null : content, ...(toolCalls.length === 0 ? {} : { tool_calls: toolCalls }) },
+    ...(usage === undefined ? {} : { usage }),
+  });
+}
+
+function usageOfFrame(frame: AnthropicFrame): Record<string, unknown> | undefined {
+  const data = frame.data as Record<string, unknown>;
+  const candidate = frame.event === "message_start"
+    ? (data.message as { usage?: unknown } | undefined)?.usage
+    : frame.event === "message_delta"
+      ? data.usage
+      : undefined;
+  return candidate !== null && typeof candidate === "object" && !Array.isArray(candidate)
+    ? candidate as Record<string, unknown>
+    : undefined;
 }
 
 function apply(

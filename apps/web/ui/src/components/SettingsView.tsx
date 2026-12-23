@@ -10,7 +10,16 @@ import { createPortal } from "react-dom";
 import { LANGS, useT } from "../lib/i18n.ts";
 import { maoValue, useMaoEvents } from "../lib/maoEvents.ts";
 import type { AppInfo, ThemePreference } from "../lib/rpc.ts";
+import type { TracePatch, TracePrefs, TracePhrases, TraceProgress, TraceStats, TraceStatsTokens, TraceVerbosity } from "../tracePrefs.ts";
 import { ModelsSettings } from "./ModelsSettings.tsx";
+import { Select } from "./Select.tsx";
+
+function parsePhrases(text: string): string[] {
+  return text
+    .split(/\r?\n/)
+    .map((line) => line.trim())
+    .filter((line) => line !== "");
+}
 
 interface NavItem {
   id: string;
@@ -21,6 +30,7 @@ interface NavItem {
 interface Row extends NavItem {
   name: string;
   control?: ReactNode;
+  block?: { id: string; heading: string };
 }
 
 interface Section {
@@ -29,6 +39,7 @@ interface Section {
   label: string;
   rows: Row[];
   nav: NavItem[];
+  search?: NavItem[];
 }
 
 interface Jump {
@@ -45,8 +56,10 @@ export function SettingsView({
   info,
   theme,
   locale,
+  trace,
   onTheme,
   onLanguage,
+  onTrace,
   onModels,
   onSectionHandled,
   onClose,
@@ -56,8 +69,10 @@ export function SettingsView({
   info: AppInfo | null;
   theme: string;
   locale: string;
+  trace: TracePrefs;
   onTheme: (theme: ThemePreference) => void;
   onLanguage: (locale: string) => void;
+  onTrace: (patch: TracePatch) => void;
   onModels: (models: NonNullable<AppInfo["models"]>) => void;
   onSectionHandled?: () => void;
   onClose: () => void;
@@ -71,10 +86,24 @@ export function SettingsView({
   const [jump, setJump] = useState<Jump | null>(null);
   const [modelEditing, setModelEditing] = useState(false);
   const [expanded, setExpanded] = useState<Record<string, boolean>>({ general: true });
-  const langRef = useRef<HTMLElement>(null);
+  const [phraseText, setPhraseText] = useState("");
   const themeRef = useRef<HTMLElement>(null);
-  useMaoEvents(langRef, { "mt-change": (event) => onLanguage(maoValue(event)) });
+  const collapseRef = useRef<HTMLElement>(null);
+  const failuresRef = useRef<HTMLElement>(null);
+  const terminalRef = useRef<HTMLElement>(null);
   useMaoEvents(themeRef, { "mt-change": (event) => onTheme(maoValue(event) as ThemePreference) });
+  useMaoEvents(collapseRef, {
+    "mt-change": (event) => onTrace({ trace_collapse_completed: Boolean((event.detail as { checked?: boolean }).checked) }),
+  });
+  useMaoEvents(failuresRef, {
+    "mt-change": (event) => onTrace({ trace_auto_expand_failures: Boolean((event.detail as { checked?: boolean }).checked) }),
+  });
+  useMaoEvents(terminalRef, {
+    "mt-change": (event) => onTrace({ trace_terminal_simple: Boolean((event.detail as { checked?: boolean }).checked) }),
+  });
+  useEffect(() => {
+    setPhraseText(trace.phrases.phrases.join("\n"));
+  }, [trace.phrases]);
 
   const pluginRows = [...new Set(Object.values(info?.capabilities ?? {}).map((route) => route.plugin))]
     .sort()
@@ -98,12 +127,11 @@ export function SettingsView({
           label: t("language"),
           note: t("languageNote"),
           control: (
-            <mao-select
-              ref={langRef}
-              className="settings-lang"
-              aria-label={t("language")}
-              options={JSON.stringify([{ value: "system", label: t("followSystem") }, ...LANGS])}
+            <Select
+              ariaLabel={t("language")}
               value={locale}
+              options={[{ value: "system", label: t("followSystem") }, ...LANGS]}
+              onChange={onLanguage}
             />
           ),
         },
@@ -117,22 +145,188 @@ export function SettingsView({
       rows: [
         {
           id: "appearance",
-          name: t("appearance"),
-          label: t("appearance"),
+          name: t("lightDark"),
+          label: t("lightDark"),
+          block: { id: "appearance-block", heading: t("appearance") },
           control: (
-            <mao-segmented ref={themeRef} label={t("appearance")} value={theme}>
+            <mao-segmented ref={themeRef} label={t("lightDark")} value={theme}>
               {[
-                { value: "system", label: t("followSystem") },
-                { value: "dark", label: t("dark") },
-                { value: "light", label: t("light") },
+                { value: "system", label: t("themeSystem") },
+                { value: "dark", label: t("themeDark") },
+                { value: "light", label: t("themeLight") },
               ].map((option) => (
                 <mao-segment key={option.value} value={option.value}>{option.label}</mao-segment>
               ))}
             </mao-segmented>
           ),
         },
+        {
+          id: "progress",
+          name: t("traceProgress"),
+          label: t("traceProgress"),
+          note: t("traceProgressNote"),
+          block: { id: "display-block", heading: t("traceDisplay") },
+          control: (
+            <Select
+              ariaLabel={t("traceProgress")}
+              value={trace.progress}
+              options={[
+                { value: "draw", label: t("traceProgressDraw") },
+                { value: "drawMonochrome", label: t("traceProgressMono") },
+                { value: "drawMonochromeNoIcon", label: t("traceProgressMonoNoIcon") },
+                { value: "off", label: t("traceProgressOff") },
+              ]}
+              onChange={(value) => onTrace({ trace_progress: value as TraceProgress })}
+            />
+          ),
+        },
+        {
+          id: "verbosity",
+          name: t("traceVerbosity"),
+          label: t("traceVerbosity"),
+          note: t("traceVerbosityNote"),
+          control: (
+            <Select
+              ariaLabel={t("traceVerbosity")}
+              value={trace.verbosity}
+              disabled={trace.progress === "off"}
+              options={[
+                { value: "verbose", label: t("traceVerbosityVerbose") },
+                { value: "compact", label: t("traceVerbosityCompact") },
+                { value: "conversation", label: t("traceVerbosityConversation") },
+              ]}
+              onChange={(value) => onTrace({ trace_verbosity: value as TraceVerbosity })}
+            />
+          ),
+        },
+        {
+          id: "stats",
+          name: t("traceStats"),
+          label: t("traceStats"),
+          note: t("traceStatsNote"),
+          control: (
+            <Select
+              ariaLabel={t("traceStats")}
+              value={trace.stats}
+              options={[
+                { value: "off", label: t("traceStatsOff") },
+                { value: "title", label: t("traceStatsTitle") },
+                { value: "progress", label: t("traceStatsProgress") },
+                { value: "progressWithMessage", label: t("traceStatsProgressWithMessage") },
+              ]}
+              onChange={(value) => onTrace({ trace_stats: value as TraceStats })}
+            />
+          ),
+        },
+        {
+          id: "statsTokens",
+          name: t("traceStatsTokens"),
+          label: t("traceStatsTokens"),
+          note: t("traceStatsTokensNote"),
+          control: (
+            <Select
+              ariaLabel={t("traceStatsTokens")}
+              value={trace.statsTokens}
+              disabled={trace.stats === "off"}
+              options={[
+                { value: "count", label: t("traceStatsTokensCount") },
+                { value: "speed", label: t("traceStatsTokensSpeed") },
+              ]}
+              onChange={(value) => onTrace({ trace_stats_tokens: value as TraceStatsTokens })}
+            />
+          ),
+        },
+        {
+          id: "collapse",
+          name: t("traceCollapseCompleted"),
+          label: t("traceCollapseCompleted"),
+          note: t("traceCollapseCompletedNote"),
+          control: (
+            <mao-switch
+              ref={collapseRef}
+              checked={trace.collapseCompleted}
+              aria-label={t("traceCollapseCompleted")}
+            />
+          ),
+        },
+        {
+          id: "failures",
+          name: t("traceAutoExpandFailures"),
+          label: t("traceAutoExpandFailures"),
+          note: t("traceAutoExpandFailuresNote"),
+          control: (
+            <mao-switch
+              ref={failuresRef}
+              checked={trace.autoExpandFailures}
+              aria-label={t("traceAutoExpandFailures")}
+            />
+          ),
+        },
+        {
+          id: "terminal",
+          name: t("traceTerminalSimple"),
+          label: t("traceTerminalSimple"),
+          note: t("traceTerminalSimpleNote"),
+          control: (
+            <mao-switch
+              ref={terminalRef}
+              checked={trace.terminalSimple}
+              aria-label={t("traceTerminalSimple")}
+            />
+          ),
+        },
+        {
+          id: "phrases",
+          name: t("tracePhrases"),
+          label: t("tracePhrases"),
+          note: t("tracePhrasesNote"),
+          control: (
+            <div className="settings-phrases">
+              <Select
+                className="settings-phrases-mode"
+                ariaLabel={t("tracePhrases")}
+                value={trace.phrases.mode}
+                options={[
+                  { value: "append", label: t("tracePhrasesAppend") },
+                  { value: "replace", label: t("tracePhrasesReplace") },
+                ]}
+                onChange={(value) => onTrace({
+                  trace_phrases: { mode: value as TracePhrases["mode"], phrases: parsePhrases(phraseText) },
+                })}
+              />
+              <textarea
+                className="settings-phrases-text"
+                rows={2}
+                value={phraseText}
+                placeholder={t("tracePhrasesPlaceholder")}
+                aria-label={t("tracePhrases")}
+                onChange={(event) => setPhraseText(event.target.value)}
+                onBlur={() => {
+                  const next = parsePhrases(phraseText);
+                  const previous = trace.phrases.phrases;
+                  if (next.length === previous.length && next.every((line, index) => line === previous[index])) return;
+                  onTrace({ trace_phrases: { mode: trace.phrases.mode, phrases: next } });
+                }}
+              />
+            </div>
+          ),
+        },
       ],
-      nav: [{ id: "appearance", label: t("appearance") }],
+      nav: [
+        { id: "appearance-block", label: t("appearance") },
+        { id: "display-block", label: t("traceDisplay") },
+      ],
+      search: [
+        { id: "appearance", label: t("lightDark") },
+        { id: "progress", label: t("traceProgress"), note: t("traceProgressNote") },
+        { id: "verbosity", label: t("traceVerbosity"), note: t("traceVerbosityNote") },
+        { id: "stats", label: t("traceStats"), note: t("traceStatsNote") },
+        { id: "statsTokens", label: t("traceStatsTokens"), note: t("traceStatsTokensNote") },
+        { id: "collapse", label: t("traceCollapseCompleted"), note: t("traceCollapseCompletedNote") },
+        { id: "failures", label: t("traceAutoExpandFailures"), note: t("traceAutoExpandFailuresNote") },
+        { id: "terminal", label: t("traceTerminalSimple"), note: t("traceTerminalSimpleNote") },
+        { id: "phrases", label: t("tracePhrases"), note: t("tracePhrasesNote") },
+      ],
     },
     {
       id: "models",
@@ -157,17 +351,25 @@ export function SettingsView({
   const hunting = needle !== "";
   const hits = sections
     .map((item) => {
-      const matching = item.nav.filter((entry) =>
+      const entries = item.search ?? item.nav;
+      const matching = entries.filter((entry) =>
         `${entry.label} ${entry.note ?? ""}`.toLowerCase().includes(needle));
       const sectionMatches = `${item.label} ${item.group}`.toLowerCase().includes(needle);
       return {
         section: item,
-        rows: matching.length > 0 ? matching : sectionMatches ? item.nav : [],
+        rows: matching.length > 0 ? matching : sectionMatches ? entries : [],
       };
     })
     .filter((hit) => hit.rows.length > 0);
   const shown = sections.find((item) => item.id === section) ?? sections[0]!;
   const groups = [...new Set(sections.map((item) => item.group))];
+  const blocks: Array<{ id?: string; heading?: string; rows: Row[] }> = [];
+  for (const row of shown.rows) {
+    if (blocks.length === 0 || row.block !== undefined) {
+      blocks.push(row.block === undefined ? { rows: [] } : { id: row.block.id, heading: row.block.heading, rows: [] });
+    }
+    blocks[blocks.length - 1]!.rows.push(row);
+  }
 
   useEffect(() => {
     if (!open) return;
@@ -395,21 +597,33 @@ export function SettingsView({
                     />
                   </div>
                 ) : (
-                  <div className="settings-card">
-                    {shown.rows.map((row) => (
-                      <div
-                        key={row.id}
-                        className="settings-item"
-                        id={`settings-${shown.id}-${row.id}`}
-                      >
-                        <div className="settings-item-text">
-                          <div className="settings-item-name">{row.name}</div>
-                          {row.note === undefined ? null : <div className="settings-item-note">{row.note}</div>}
+                  blocks.map((block, index) => (
+                    <div key={block.id ?? index} className="settings-block">
+                      {block.heading === undefined ? null : (
+                        <div
+                          className="settings-block-head"
+                          id={block.id === undefined ? undefined : `settings-${shown.id}-${block.id}`}
+                        >
+                          {block.heading}
                         </div>
-                        {row.control === undefined ? null : <div className="settings-item-control">{row.control}</div>}
+                      )}
+                      <div className="settings-card">
+                        {block.rows.map((row) => (
+                          <div
+                            key={row.id}
+                            className="settings-item"
+                            id={`settings-${shown.id}-${row.id}`}
+                          >
+                            <div className="settings-item-text">
+                              <div className="settings-item-name">{row.name}</div>
+                              {row.note === undefined ? null : <div className="settings-item-note">{row.note}</div>}
+                            </div>
+                            {row.control === undefined ? null : <div className="settings-item-control">{row.control}</div>}
+                          </div>
+                        ))}
                       </div>
-                    ))}
-                  </div>
+                    </div>
+                  ))
                 )}
               </section>
             </div>

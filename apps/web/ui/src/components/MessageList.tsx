@@ -8,9 +8,11 @@ import {
   type SubagentStatus,
 } from "../execution.ts";
 import type { Approval, HostEvent, SessionMessage, SessionSummary } from "../lib/rpc.ts";
+import type { TracePrefs } from "../tracePrefs.ts";
 import { ApprovalCard } from "./ApprovalCard.tsx";
 import { ExecutionTrace } from "./ExecutionTrace.tsx";
 import { Markdown, MessageItem } from "./MessageItem.tsx";
+import { WorkingIndicator } from "./TraceFlow.tsx";
 
 export type { LiveSubagent, LiveTool, LiveTurn } from "../execution.ts";
 
@@ -73,6 +75,15 @@ export function applyEvent(turn: LiveTurn, event: HostEvent): LiveTurn {
       };
     case "tool_result":
       return { ...turn, tools: fillResult(turn.tools, event) };
+    case "usage": {
+      const tokens = event.output_tokens ?? 0;
+      const duration = event.duration_ms ?? 0;
+      return {
+        ...turn,
+        outputTokens: turn.outputTokens + (tokens > 0 ? tokens : 0),
+        tokensPerSecond: tokens > 0 && duration > 0 ? (tokens * 1000) / duration : null,
+      };
+    }
     case "subagent.started":
       return {
         ...turn,
@@ -153,6 +164,7 @@ export function MessageList({
   approvals,
   spawned,
   cwd,
+  trace,
   onAnswer,
 }: {
   messages: SessionMessage[];
@@ -161,6 +173,7 @@ export function MessageList({
   approvals: Approval[];
   spawned: Record<string, SessionSummary[]>;
   cwd: string;
+  trace: TracePrefs;
   onAnswer: (id: string, decision: "allow" | "deny") => void;
 }) {
   const box = useRef<HTMLDivElement | null>(null);
@@ -206,6 +219,7 @@ export function MessageList({
                 approvals={approvals.filter((approval) => block.tools.some((tool) => tool.id === approval.call_id))}
                 spawned={spawned}
                 cwd={cwd}
+                prefs={trace}
                 onAnswer={onAnswer}
               />
               {block.text === "" ? null : (
@@ -231,6 +245,7 @@ export function MessageList({
               subagents={live.subagents}
               spawned={spawned}
               cwd={cwd}
+              prefs={trace}
               onAnswer={onAnswer}
             />
             {live.text === "" ? null : (
@@ -238,6 +253,14 @@ export function MessageList({
                 <Markdown text={live.text} />
               </div>
             )}
+            <WorkingIndicator
+              prefs={trace}
+              tools={live.tools}
+              startedAt={live.startedAt}
+              running={live.running}
+              outputTokens={live.outputTokens}
+              tokensPerSecond={live.tokensPerSecond}
+            />
           </>
         )}
         {loose.length === 0 ? null : (
