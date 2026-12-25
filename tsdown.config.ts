@@ -18,4 +18,6 @@ export default {
   dts: true,
   clean: false,
   deps: { neverBundle: ["vite"] },
+  checks: { pluginTimings: false },
+  suppressWarnings: ["TypeScript 7.0 does not yet have a stable API"],
 };
