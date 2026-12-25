@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { CallError } from "./channel.ts";
 import { matchesAnyPath, matchesPath, patternToRegExp, toPosix } from "./glob.ts";
 import { assertSupportedJsonSchema, JsonSchemaError } from "./json-schema.ts";
-import { defineTools, ToolArgsError, validateParameters, type ToolBlueprint } from "./tool.ts";
+import { defineTools, ToolArgsError, ToolHostArgsError, validateParameters, type ToolBlueprint } from "./tool.ts";
 import type { Call } from "./plugin.ts";
 
 import type { JsonSchemaNode } from "./json-schema.ts";
@@ -178,13 +178,50 @@ const noCwd = await (async () => {
     await hosted.methods.run({ file_path: "a" }, call("tool.read"));
     return null;
   } catch (error) {
+    return error as ToolHostArgsError;
+  }
+})();
+
+assert.ok(noCwd instanceof ToolHostArgsError);
+assert.equal(noCwd.name, "ToolHostArgsError");
+assert.equal(
+  noCwd.message,
+  'tool "read" cannot run: the host did not provide arguments.cwd (session_cwd); the session has no working directory; open a workspace or start the session in one, then retry',
+);
+assert.deepEqual(noCwd.missing, [{ name: "cwd", source: "session_cwd" }]);
+assert.deepEqual(noCwd.violations, []);
+assert.deepEqual(noCwd.data, {
+  code: "HOST_ARGS_UNAVAILABLE",
+  tool: "read",
+  missing: [{ name: "cwd", source: "session_cwd" }],
+  violations: [],
+});
+
+const badHostArg = await (async () => {
+  try {
+    await hosted.methods.run({ file_path: "a", cwd: 5 }, call("tool.read"));
+    return null;
+  } catch (error) {
+    return error as ToolHostArgsError;
+  }
+})();
+
+assert.ok(badHostArg instanceof ToolHostArgsError);
+assert.equal(badHostArg.missing.length, 0);
+assert.deepEqual(badHostArg.violations, ["arguments.cwd must be a string"]);
+assert.match(badHostArg.message, /the host supplied invalid values: arguments\.cwd must be a string/);
+
+const missingModelArg = await (async () => {
+  try {
+    await hosted.methods.run({ cwd: "E:\\x" }, call("tool.read"));
+    return null;
+  } catch (error) {
     return error as ToolArgsError;
   }
 })();
 
-assert.ok(noCwd instanceof ToolArgsError);
-assert.equal(noCwd.message, "invalid arguments: arguments.cwd is required");
-assert.deepEqual(noCwd.violations, ["arguments.cwd is required"]);
+assert.ok(missingModelArg instanceof ToolArgsError);
+assert.equal(missingModelArg.message, "invalid arguments: arguments.file_path is required");
 
 assert.throws(
   () => defineTools([{ ...reader, parameters: { cwd: { type: "string", host: "session_cwd", required: true } } }]),

@@ -45,7 +45,7 @@ function linkPackage(root: string, name: string, target: string): void {
   symlinkSync(target, link, "junction");
 }
 
-function plugin(name: string, provides: string, methods: string, preamble = ""): string {
+function plugin(name: string, provides: string, methods: string, preamble = "", extra = ""): string {
   const dir = join(scratch, "plugins", name.replace("/", "-"));
   writeJson(join(dir, "package.json"), {
     name,
@@ -64,6 +64,7 @@ function plugin(name: string, provides: string, methods: string, preamble = ""):
       `  registrations: [],\n` +
       `  hostCalls: [],\n` +
       `  configKeys: [],\n` +
+      extra +
       `  methods: {\n${methods}\n  },\n` +
       `};\n` +
       `if (isPluginEntry(import.meta.url)) runPlugin(definition);\n`,
@@ -81,8 +82,10 @@ const alpha = plugin(
   `    ping: async (params, call) => { await call.channel.publish("demo.topic", { from: "alpha" }); return { plugin: "alpha", echo: params }; },\n` +
     `    watch: async (params, call) => { if (!watching) { await call.channel.subscribe(["demo.topic"], (topic, seq, payload) => { last = { topic, payload }; }); watching = true; } return {}; },\n` +
     `    seen: async () => ({ last }),\n` +
+    `    configured: async () => ({ configured }),\n` +
     `    die: () => { process.exit(3); },`,
-  `let last = null;\nlet watching = false;\n`,
+  `let last = null;\nlet watching = false;\nlet configured = {};\n`,
+  `  setup(wiring) { if (wiring.config.explode === true) throw new Error("explode on config"); configured = { ...wiring.config }; },\n`,
 );
 const beta = plugin(
   "@scratch/beta",
@@ -285,6 +288,99 @@ try {
   );
   assert.equal((recovered.params?.table ?? {})["demo.two"]?.plugin, "beta");
   await waitForStderr(/restarting it/);
+
+  const runtimeConfig = "[runtime]\nhost_restarts = 2\nhost_restart_window_ms = 600000\n";
+  const snapshotAfter = (before: number) => {
+    const frames = wire.frames
+      .slice(before)
+      .filter((frame) => frame.method === "$/runtime/capabilities") as Array<{ params: { table?: Record<string, { plugin: string }>; plugins?: Array<{ id: string; state: string }> } }>;
+    return frames.at(-1)?.params;
+  };
+
+  // Hot modify: a config override reloads alpha with new config.
+  writeFileSync(configPath, runtimeConfig + '\n[plugins.alpha.config]\nlabel = "v2"\n');
+  let mark = wire.frames.length;
+  const modified = await wire.request("reload", {});
+  assert.deepEqual(modified.result, {
+    added: [],
+    changed: ["alpha"],
+    removed: [],
+    rolledBack: [],
+    failed: [],
+  });
+  assert.equal(snapshotAfter(mark)?.table?.["demo.one"]?.plugin, "alpha");
+  const configured = await wire.request("invoke", {
+    capability: "demo.one",
+    method: "configured",
+    params: {},
+  });
+  assert.deepEqual(configured.result, { configured: { label: "v2" } });
+
+  // Hot load: enabling the disabled row adds its capability.
+  writeFileSync(
+    configPath,
+    runtimeConfig + '\n[plugins.alpha.config]\nlabel = "v2"\n\n[plugins.off]\ndisabled = false\n',
+  );
+  mark = wire.frames.length;
+  const loaded = await wire.request("reload", {});
+  assert.deepEqual(loaded.result, {
+    added: [],
+    changed: ["off"],
+    removed: [],
+    rolledBack: [],
+    failed: [],
+  });
+  assert.equal(snapshotAfter(mark)?.table?.["demo.three"]?.plugin, "off");
+  const gamma = await wire.request("invoke", {
+    capability: "demo.three",
+    method: "ping",
+    params: {},
+  });
+  assert.deepEqual(gamma.result, { plugin: "gamma" });
+
+  // A changed row that fails to load rolls back to its previous row.
+  writeFileSync(
+    configPath,
+    runtimeConfig + '\n[plugins.alpha.config]\nexplode = true\n\n[plugins.off]\ndisabled = false\n',
+  );
+  mark = wire.frames.length;
+  const rolled = await wire.request("reload", {});
+  assert.deepEqual(rolled.result, {
+    added: [],
+    changed: ["alpha"],
+    removed: [],
+    rolledBack: ["alpha"],
+    failed: [],
+  });
+  assert.equal(snapshotAfter(mark)?.table?.["demo.one"]?.plugin, "alpha");
+  const still = await wire.request("invoke", {
+    capability: "demo.one",
+    method: "configured",
+    params: {},
+  });
+  assert.deepEqual(still.result, { configured: { label: "v2" } }, "the previous row should come back after a failed reload");
+
+  // Hot unload: disabling a row drops its capability and stops it.
+  writeFileSync(
+    configPath,
+    runtimeConfig + '\n[plugins.alpha]\ndisabled = true\n\n[plugins.off]\ndisabled = false\n',
+  );
+  mark = wire.frames.length;
+  const unloaded = await wire.request("reload", {});
+  assert.deepEqual(unloaded.result, {
+    added: [],
+    changed: ["alpha"],
+    removed: [],
+    rolledBack: [],
+    failed: [],
+  });
+  assert.equal(snapshotAfter(mark)?.table?.["demo.one"], undefined);
+  const gone = await wire.request("invoke", {
+    capability: "demo.one",
+    method: "ping",
+    params: {},
+  });
+  assert.equal(gone.error?.code, -32010, "a disabled row should leave the capability table");
 
   const shutdown = await wire.request("shutdown", { reason: "ui_quit" });
   assert.deepEqual(shutdown.result, {});

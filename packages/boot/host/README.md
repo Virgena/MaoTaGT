@@ -57,6 +57,7 @@ process.exit(await kernel.shutdown("ui_quit"));
 | `subscribe(patterns)` | An `AsyncIterable` of matching kernel events. |
 | `on(patterns, handler)` | The same events through a callback; returns an unsubscribe function. |
 | `restart(plugin, reason?)` | Stop one named plugin and start it again; `reason` is `source` or `manual` and only shows up in events. |
+| `reload()` | Re-read the config file and apply added, changed and removed rows; rejects when the config or the replacement is rejected and the previous set stays up. |
 | `shutdown(reason)` | Ask for shutdown, then resolve with the child's exit code. |
 | `exited` | The child's exit code as a promise, without asking for shutdown. |
 

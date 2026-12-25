@@ -5,7 +5,7 @@
 /// re-exports the names callers have always reached for from here.
 
 import { randomBytes } from "node:crypto";
-import { mkdirSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
 import { CallError } from "@maota/plugin-kit";
@@ -31,6 +31,7 @@ import {
   modelRouteOf,
   projectMessages,
   readFileAt,
+  sameCwd,
   thinkingOf,
   trimCwd,
   type Limits,
@@ -90,7 +91,8 @@ export function load(
 ): SessionFile {
   const safeId = assertId(id);
   const workdir = typeof cwd === "string" ? cwd : "";
-  const found = readFileAt(pathOf(root, safeId, workdir, limits));
+  let found = readFileAt(pathOf(root, safeId, workdir, limits));
+  if (found === null && trimCwd(workdir) !== "") found = adoptLegacy(root, safeId, workdir, limits, now);
   assertOwnership(found, safeId, workdir);
   if (!found) {
     return {
@@ -228,6 +230,7 @@ function writeDocument(path: string, dir: string, id: string, file: SessionFile,
 export function save(root: string, input: SaveInput, limits: Limits, now = new Date().toISOString()): SessionFile {
   const id = assertId(input.id);
   const workdir = typeof input.cwd === "string" ? input.cwd : "";
+  if (trimCwd(workdir) !== "") adoptLegacy(root, id, workdir, limits, now);
   const path = pathOf(root, id, workdir, limits);
   const written = withLock(path, () => {
     const found = readFileAt(path);
@@ -261,6 +264,137 @@ export function save(root: string, input: SaveInput, limits: Limits, now = new D
   });
   upsertIndex(root, summaryOf(written));
   return written;
+}
+
+function rebaseHistory(path: string, from: string, to: string): string {
+  if (from === to || !path.startsWith(from)) return path;
+  const rest = path.slice(from.length).replace(/^[\\/]+/, "");
+  return join(to, rest);
+}
+
+function rewriteMoved(file: SessionFile, to: string, fromHistory: string, toHistory: string): SessionFile {
+  return {
+    ...file,
+    schema_version: SCHEMA_VERSION,
+    cwd: trimCwd(to),
+    ...(file.parent === null ? {} : { parent: { ...file.parent, cwd: trimCwd(to) } }),
+    compactions: file.compactions.map((record) => ({
+      ...record,
+      artifacts: record.artifacts.map((artifact) => ({
+        ...artifact,
+        path: rebaseHistory(artifact.path, fromHistory, toHistory),
+      })),
+      ...(record.archive === undefined
+        ? {}
+        : { archive: { ...record.archive, path: rebaseHistory(record.archive.path, fromHistory, toHistory) } }),
+    })),
+  };
+}
+
+function legacyChildren(root: string, parentId: string, cwd: string): string[] {
+  let names: string[];
+  try {
+    names = readdirSync(join(root, encodeDir(cwd)));
+  } catch {
+    return [];
+  }
+  const out: string[] = [];
+  for (const name of names) {
+    if (!name.endsWith(".json") || name.startsWith(".")) continue;
+    const found = readFileAt(join(root, encodeDir(cwd), name));
+    if (found === null || found.parent === null) continue;
+    if (found.parent.id === parentId && sameCwd(found.parent.cwd, cwd)) out.push(found.id);
+  }
+  return out;
+}
+
+function rehomeTree(
+  root: string,
+  id: string,
+  from: string,
+  to: string,
+  limits: Limits,
+  now: string,
+  visited: Set<string>,
+): SessionFile {
+  if (visited.has(id)) throw new CallError(-32602, `session ${id} is its own ancestor`);
+  visited.add(id);
+  const fromPath = pathOf(root, id, from, limits);
+  const toPath = pathOf(root, id, to, limits);
+  const fromHistory = historyDir(root, encodeDir(from), id);
+  const toHistory = historyDir(root, encodeDir(to), id);
+  const moved = withLock(fromPath, () => {
+    const found = readFileAt(fromPath);
+    if (found === null) throw new CallError(-32602, `no session ${id} in ${JSON.stringify(from)} to move`);
+    if (!sameCwd(String(found.cwd ?? ""), from)) {
+      throw new CallError(
+        -32602,
+        `session ${id} belongs to ${JSON.stringify(found.cwd)}, not ${JSON.stringify(from)}; pick another id`,
+      );
+    }
+    if (existsSync(toPath)) {
+      throw new CallError(-32602, `session ${id} already exists in ${JSON.stringify(to)}; pick another id`);
+    }
+    const rewritten = rewriteMoved(found, to, fromHistory, toHistory);
+    mkdirSync(join(root, encodeDir(to)), { recursive: true });
+    if (fromHistory !== toHistory && existsSync(fromHistory) && !existsSync(toHistory)) {
+      renameSync(fromHistory, toHistory);
+    }
+    writeDocument(toPath, join(root, encodeDir(to)), id, rewritten, limits);
+    rmSync(fromPath, { force: true });
+    return rewritten;
+  });
+  for (const child of legacyChildren(root, id, from)) {
+    const movedChild = rehomeTree(root, child, from, to, limits, now, visited);
+    dropIndex(root, child, from);
+    upsertIndex(root, summaryOf(movedChild));
+  }
+  return moved;
+}
+
+/// Moves one session (and the subagent sessions under it) from one working
+/// directory to another, rewriting the working directory and any history paths
+/// the move invalidated. A session that predates workspaces has `cwd: ""`;
+/// opening it under the default project adopts it once instead of hiding it.
+export function rehome(
+  root: string,
+  id: unknown,
+  fromCwd: unknown,
+  toCwd: unknown,
+  limits: Limits,
+  now = new Date().toISOString(),
+): SessionFile {
+  const safeId = assertId(id);
+  const from = typeof fromCwd === "string" ? fromCwd : "";
+  const to = typeof toCwd === "string" ? toCwd : "";
+  if (trimCwd(to) === "") throw new CallError(-32602, "the target working directory must not be empty");
+  if (sameCwd(from, to)) return load(root, safeId, to, limits, now);
+  const moved = rehomeTree(root, safeId, from, to, limits, now, new Set());
+  dropIndex(root, safeId, from);
+  upsertIndex(root, summaryOf(moved));
+  return moved;
+}
+
+/// A stored session with no working directory is adopted by the first real one
+/// that opens or writes it. Returns the moved document, or null when there is
+/// nothing legacy to adopt or the target already holds a session.
+export function adoptLegacy(
+  root: string,
+  id: unknown,
+  cwd: unknown,
+  limits: Limits,
+  now = new Date().toISOString(),
+): SessionFile | null {
+  const safeId = assertId(id);
+  const target = typeof cwd === "string" ? cwd : "";
+  if (trimCwd(target) === "") return null;
+  const targetPath = pathOf(root, safeId, target, limits);
+  if (existsSync(targetPath)) return null;
+  const legacyPath = pathOf(root, safeId, "", limits);
+  if (!existsSync(legacyPath)) return null;
+  const legacy = readFileAt(legacyPath);
+  if (legacy === null || !sameCwd(String(legacy.cwd ?? ""), "")) return null;
+  return rehome(root, safeId, "", target, limits, now);
 }
 
 export interface SaveArtifactInput {
@@ -298,6 +432,7 @@ export function commitCompaction(
 ): SessionFile {
   const id = assertId(input.id);
   const workdir = typeof input.cwd === "string" ? input.cwd : "";
+  if (trimCwd(workdir) !== "") adoptLegacy(root, id, workdir, limits, now);
   const path = pathOf(root, id, workdir, limits);
   const requested = compactionRecordOf(input.record, true) as CompactionRecord;
   const archiveMessages = input.archive === undefined
@@ -343,6 +478,7 @@ export function commitCompaction(
 export function write(root: string, id: unknown, cwd: unknown, file: SessionFile, limits: Limits): SessionFile {
   const safeId = assertId(id);
   const workdir = typeof cwd === "string" ? cwd : "";
+  if (trimCwd(workdir) !== "") adoptLegacy(root, safeId, workdir, limits);
   const path = pathOf(root, safeId, workdir, limits);
   const written = withLock(path, () => {
     assertOwnership(readFileAt(path), safeId, workdir);
@@ -426,6 +562,7 @@ export function eventsOf(
 export function remove(root: string, id: unknown, cwd: unknown, limits: Limits): boolean {
   const safeId = assertId(id);
   const workdir = typeof cwd === "string" ? cwd : "";
+  if (trimCwd(workdir) !== "") adoptLegacy(root, safeId, workdir, limits);
   const path = pathOf(root, safeId, workdir, limits);
   const removed = withLock(path, () => {
     assertOwnership(readFileAt(path), safeId, workdir);
@@ -451,9 +588,16 @@ export function list(root: string): SessionSummary[] {
 /// The subagents one session spawned, in the order they were created. They sit
 /// in the parent's own folder, because a child is handed the parent's working
 /// directory and never writes outside it.
-export function childrenOf(root: string, id: unknown, cwd: unknown): SessionSummary[] {
+const ADOPTION_LIMITS: Limits = {
+  max_bytes: Number.MAX_SAFE_INTEGER,
+  max_path: Number.MAX_SAFE_INTEGER,
+  max_events: Number.MAX_SAFE_INTEGER,
+};
+
+export function childrenOf(root: string, id: unknown, cwd: unknown, limits?: Limits): SessionSummary[] {
   const safeId = assertId(id);
   const workdir = typeof cwd === "string" ? cwd : "";
+  if (trimCwd(workdir) !== "") adoptLegacy(root, safeId, workdir, limits ?? ADOPTION_LIMITS);
   const dir = join(root, encodeDir(workdir));
   let files: string[];
   try {

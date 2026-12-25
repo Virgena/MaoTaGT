@@ -85,6 +85,35 @@ export class ToolArgsError extends CallError {
   }
 }
 
+/// The model's arguments passed, but a value the host itself fills is missing or
+/// malformed. That is not the model's mistake to fix, so it is reported apart
+/// from ToolArgsError and names the source the host failed to supply.
+export class ToolHostArgsError extends CallError {
+  readonly missing: HostArg[];
+  readonly violations: string[];
+
+  constructor(tool: string, missing: HostArg[], violations: string[] = []) {
+    const reasons: string[] = [];
+    if (missing.length > 0) {
+      const names = missing.map((arg) => `arguments.${arg.name} (${arg.source})`).join(", ");
+      const hint = missing.some((arg) => arg.source === "session_cwd")
+        ? "the session has no working directory; open a workspace or start the session in one, then retry"
+        : "the host did not supply a value it declared as required";
+      reasons.push(`the host did not provide ${names}; ${hint}`);
+    }
+    if (violations.length > 0) reasons.push(`the host supplied invalid values: ${violations.join("; ")}`);
+    super(-32603, `tool "${tool}" cannot run: ${reasons.join("; ")}`, {
+      code: "HOST_ARGS_UNAVAILABLE",
+      tool,
+      missing,
+      violations,
+    });
+    this.name = "ToolHostArgsError";
+    this.missing = missing;
+    this.violations = violations;
+  }
+}
+
 export function validateParameters(schema: JsonSchemaNode, args: unknown): string[] {
   return validateJsonSchemaValue(schema, args === undefined || args === null ? {} : args, "arguments");
 }
@@ -117,8 +146,9 @@ function compileField(field: ParameterField, path: string, violations: string[],
 
 interface CompiledParameters {
   published: JsonSchemaNode;
-  validation: JsonSchemaNode;
+  hostArgs: JsonSchemaNode;
   host_args: HostArg[];
+  requiredHost: HostArg[];
   paths: string[];
 }
 
@@ -164,10 +194,10 @@ function compilePaths(
 function compileParameters(parameters: Record<string, ParameterField>, declaredPaths?: readonly string[]): CompiledParameters {
   const violations: string[] = [];
   const published: Record<string, JsonSchemaNode> = {};
-  const validation: Record<string, JsonSchemaNode> = {};
+  const hostSchema: Record<string, JsonSchemaNode> = {};
   const publishedRequired: string[] = [];
-  const validationRequired: string[] = [];
   const host_args: HostArg[] = [];
+  const requiredHost: HostArg[] = [];
   const paths = compilePaths(parameters, declaredPaths, violations);
   for (const [name, field] of Object.entries(parameters)) {
     const schema = compileField(field, `parameters.${name}`, violations, false);
@@ -175,8 +205,6 @@ function compileParameters(parameters: Record<string, ParameterField>, declaredP
     if (source === undefined) {
       published[name] = schema;
       if (field.required === true) publishedRequired.push(name);
-      validation[name] = schema;
-      if (field.required === true) validationRequired.push(name);
       continue;
     }
     if (!HOST_SOURCES.has(source)) {
@@ -189,20 +217,20 @@ function compileParameters(parameters: Record<string, ParameterField>, declaredP
     if (field.required === true) violations.push(`parameters.${name}.host is always required, drop required`);
     if (field.enum !== undefined) violations.push(`parameters.${name}.host cannot carry an enum`);
     host_args.push({ name, source });
-    validation[name] = schema;
-    if (!HOST_SOURCES_OPTIONAL.has(source)) validationRequired.push(name);
+    hostSchema[name] = schema;
+    if (!HOST_SOURCES_OPTIONAL.has(source)) requiredHost.push({ name, source });
   }
   const publishedSchema = objectSchema(published, publishedRequired);
-  const validationSchema = objectSchema(validation, validationRequired);
+  const hostArgsSchema = objectSchema(hostSchema, []);
   try {
     assertSupportedJsonSchema(publishedSchema);
-    assertSupportedJsonSchema(validationSchema);
+    assertSupportedJsonSchema(hostArgsSchema);
   } catch (error) {
     if (error instanceof JsonSchemaError) violations.push(...error.violations);
     else throw error;
   }
   if (violations.length > 0) throw new JsonSchemaError(violations);
-  return { published: publishedSchema, validation: validationSchema, host_args, paths };
+  return { published: publishedSchema, hostArgs: hostArgsSchema, host_args, requiredHost, paths };
 }
 
 interface PreparedTool {
@@ -211,7 +239,23 @@ interface PreparedTool {
   blueprint: ToolBlueprint;
   spec: ToolDescription;
   schema: JsonSchemaNode;
+  hostSchema: JsonSchemaNode;
+  requiredHost: HostArg[];
   policy: ToolPolicy;
+}
+
+function blankHostValue(value: unknown): boolean {
+  return value === undefined || value === null || (typeof value === "string" && value === "");
+}
+
+function hostArgProblems(tool: PreparedTool, params: Record<string, unknown>): { missing: HostArg[]; violations: string[] } {
+  const missing = tool.requiredHost.filter((arg) => blankHostValue(params[arg.name]));
+  const present: Record<string, unknown> = {};
+  for (const arg of tool.spec.host_args) {
+    if (!(arg.name in params) || params[arg.name] === undefined || params[arg.name] === null) continue;
+    present[arg.name] = params[arg.name];
+  }
+  return { missing, violations: validateParameters(tool.hostSchema, present) };
 }
 
 export function defineTools(blueprints: readonly ToolBlueprint[]): ToolKit {
@@ -243,7 +287,9 @@ export function defineTools(blueprints: readonly ToolBlueprint[]): ToolKit {
         host_args: compiled.host_args,
         paths: compiled.paths,
       },
-      schema: compiled.validation,
+      schema: compiled.published,
+      hostSchema: compiled.hostArgs,
+      requiredHost: compiled.requiredHost,
       policy: {
         concurrency: typeof blueprint.concurrency === "string" ? blueprint.concurrency : "args",
         ...(budget === undefined ? {} : { max_result_chars: budget }),
@@ -260,6 +306,8 @@ export function defineTools(blueprints: readonly ToolBlueprint[]): ToolKit {
 
   const safeToRun = (tool: PreparedTool, params: unknown): boolean => {
     if (validateParameters(tool.schema, params).length > 0) return false;
+    const host = hostArgProblems(tool, argsOf(params));
+    if (host.missing.length > 0 || host.violations.length > 0) return false;
     const concurrency = tool.blueprint.concurrency;
     if (concurrency === "always") return true;
     if (concurrency === "never") return false;
@@ -280,6 +328,10 @@ export function defineTools(blueprints: readonly ToolBlueprint[]): ToolKit {
         const tool = lookup(call);
         const violations = validateParameters(tool.schema, params);
         if (violations.length > 0) throw new ToolArgsError(violations);
+        const host = hostArgProblems(tool, argsOf(params));
+        if (host.missing.length > 0 || host.violations.length > 0) {
+          throw new ToolHostArgsError(tool.name, host.missing, host.violations);
+        }
         return tool.blueprint.run(argsOf(params), call);
       },
       classify: (params, call) => ({ safe: safeToRun(lookup(call), params) }),

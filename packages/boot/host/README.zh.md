@@ -57,6 +57,7 @@ process.exit(await kernel.shutdown("ui_quit"));
 | `subscribe(patterns)` | 匹配到的内核事件构成的 `AsyncIterable`。 |
 | `on(patterns, handler)` | 同一批事件走回调；返回退订函数。 |
 | `restart(plugin, reason?)` | 点名停掉一个插件再把它起回来；`reason` 是 `source` 或 `manual`，只出现在事件里。 |
+| `reload()` | 重新读取配置文件并应用新增、变更与移除的行；配置或被替换的插件被拒绝时 reject，原来的一组继续运行。 |
 | `shutdown(reason)` | 请求停机，然后 resolve 出子进程的退出码。 |
 | `exited` | 不求停机，只拿子进程退出码的 promise。 |
 

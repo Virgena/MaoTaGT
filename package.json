@@ -14,7 +14,7 @@
   },
   "scripts": {
     "postinstall": "node node_modules/@virgena/blmoadll/install.js",
-    "build": "tsdown",
+    "build": "node scripts/build.ts",
     "check": "node scripts/check.ts",
     "check:types": "pnpm build && tsc --noEmit",
     "check:plugins": "node packages/boot/app-boot/src/plugins.check.ts",

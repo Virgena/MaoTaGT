@@ -39,6 +39,38 @@ function stringList(value: unknown): string[] {
   return Array.isArray(value) ? value.filter((item): item is string => typeof item === "string") : [];
 }
 
+function sameValue(left: unknown, right: unknown): boolean {
+  if (left === right) return true;
+  if (Array.isArray(left) || Array.isArray(right)) {
+    if (!Array.isArray(left) || !Array.isArray(right) || left.length !== right.length) return false;
+    return left.every((item, index) => sameValue(item, right[index]));
+  }
+  if (typeof left !== "object" || left === null || typeof right !== "object" || right === null) return false;
+  const a = left as Record<string, unknown>;
+  const b = right as Record<string, unknown>;
+  const keys = new Set([...Object.keys(a), ...Object.keys(b)]);
+  for (const key of keys) {
+    if (!sameValue(a[key], b[key])) return false;
+  }
+  return true;
+}
+
+function sameRow(left: Row, right: Row): boolean {
+  return left.id === right.id
+    && left.name === right.name
+    && left.entry === right.entry
+    && left.disabled === right.disabled
+    && sameValue(left.config, right.config);
+}
+
+export interface ReconcileResult {
+  added: string[];
+  changed: string[];
+  removed: string[];
+  rolledBack: string[];
+  failed: string[];
+}
+
 /// Segment-wise, `*` matches exactly one segment — the kernel's rule
 /// (crates/kernel/src/events.rs). The Runtime is the event source in this
 /// arrangement, so it matches here instead.
@@ -49,7 +81,7 @@ function matchesTopic(pattern: string, topic: string): boolean {
 }
 
 export class Registry {
-  private readonly rows: Row[];
+  private rows: Row[];
   private host: PluginProcess;
   private readonly trunk: Trunk;
   private readonly states = new Map<string, string>();
@@ -57,6 +89,7 @@ export class Registry {
   private readonly entries = new Map<string, string>();
   private readonly routes = new Map<string, string>();
   private readonly streams = new Map<string, { plugin: string; stream: string }>();
+  private readonly errors = new Map<string, string>();
   /// Provider-side streams opened by a plugin-to-plugin call: the key is the
   /// provider's stream, the value is the caller that must receive the chunks.
   private readonly pluginStreams = new Map<string, { to: string; stream: string }>();
@@ -86,6 +119,7 @@ export class Registry {
       if (state !== undefined) plugins.push({ id: row.id, state });
     }
     this.trunk.capabilities(table, plugins);
+    this.notifyPlugins("kernel.capabilities.changed", { capabilities: this.tableJson() });
   }
 
   status(): Record<string, unknown> {
@@ -116,7 +150,7 @@ export class Registry {
       await this.loadRow(row);
     }
     this.publishStatus();
-    for (const row of this.startOrder()) await this.startRow(row);
+    for (const row of this.startOrder()) await this.startRow(row, "boot");
     this.snapshot();
     this.publishStatus();
   }
@@ -127,6 +161,7 @@ export class Registry {
       return;
     }
     this.states.set(row.id, "starting");
+    this.errors.delete(row.id);
     try {
       await this.host.request(HOST_METHOD.LOAD, { plugin: row.id, entry: row.entry });
       const declaration = (await this.host.request(
@@ -155,14 +190,15 @@ export class Registry {
     }
   }
 
-  private async startRow(row: Row): Promise<void> {
+  private async startRow(row: Row, trigger: string): Promise<void> {
     try {
       await this.host.request("start", { capabilities: this.tableJson() }, row.id);
       this.states.set(row.id, "running");
+      this.errors.delete(row.id);
       this.publish("kernel.plugin.started", {
         plugin: row.id,
         pid: this.host.child.pid ?? null,
-        trigger: "boot",
+        trigger,
         cwd: process.cwd(),
         command: process.execPath,
         args: [row.entry],
@@ -175,12 +211,38 @@ export class Registry {
   private markFailed(row: Row, message: string): void {
     process.stderr.write(`runtime: ${row.id} failed: ${message}\n`);
     this.states.set(row.id, "failed");
+    this.errors.set(row.id, message);
     this.publish("kernel.plugin.degraded", {
       plugin: row.id,
       code: 1,
       signal: null,
       message,
     });
+  }
+
+  /// Drops one plugin's registrations, capabilities, streams and subscriptions
+  /// and unloads its module graph. Used both by a config reconcile (changed or
+  /// removed rows) and by restart, so no path leaves a stale capability behind.
+  private async dropRow(plugin: string, reason: string): Promise<void> {
+    for (const [subscription, found] of [...this.subscriptions]) {
+      if (found.plugin === plugin) this.subscriptions.delete(subscription);
+    }
+    for (const [capability, owner] of [...this.table]) if (owner === plugin) this.table.delete(capability);
+    for (const [stream, info] of [...this.streams]) if (info.plugin === plugin) this.streams.delete(stream);
+    for (const [key, downstream] of [...this.pluginStreams]) {
+      if (key.startsWith(`${plugin}\u0000`) || downstream.to === plugin) this.pluginStreams.delete(key);
+    }
+    for (const key of [...this.routes.keys()]) {
+      if (key.startsWith(`${plugin}\u0000`)) this.routes.delete(key);
+    }
+    this.entries.delete(plugin);
+    this.declarations.delete(plugin);
+    this.errors.delete(plugin);
+    try {
+      await this.host.request(HOST_METHOD.UNLOAD, { plugin, reason });
+    } catch (error) {
+      process.stderr.write(`runtime: unloading ${plugin} failed: ${messageOf(error)}\n`);
+    }
   }
 
   private tableJson(): Record<string, { plugin: string }> {
@@ -230,6 +292,10 @@ export class Registry {
       payload,
       ...(plugin === undefined ? {} : { plugin }),
     });
+    this.notifyPlugins(topic, payload);
+  }
+
+  private notifyPlugins(topic: string, payload: unknown): void {
     this.seq += 1;
     const seq = this.seq;
     for (const [subscription, found] of this.subscriptions) {
@@ -485,26 +551,100 @@ export class Registry {
     this.routes.delete(`${plugin}\u0000${stream}`);
   }
 
+  /// Applies a freshly discovered row set in place. Added rows load and start,
+  /// changed rows unload and load their new declaration, removed rows unload and
+  /// lose their capabilities. A changed row whose new declaration fails is rolled
+  /// back to the previous row, so a bad config edit never leaves the plugin dead.
+  async reconcile(next: Row[]): Promise<ReconcileResult> {
+    const previous = new Map(this.rows.map((row) => [row.id, row]));
+    const target = new Map(next.map((row) => [row.id, row]));
+    const removed = this.rows.filter((row) => !target.has(row.id));
+    const changed = next.filter((row) => {
+      const old = previous.get(row.id);
+      return old !== undefined && !sameRow(old, row);
+    });
+    const added = next.filter((row) => !previous.has(row.id));
+    const result: ReconcileResult = {
+      added: added.map((row) => row.id),
+      changed: changed.map((row) => row.id),
+      removed: removed.map((row) => row.id),
+      rolledBack: [],
+      failed: [],
+    };
+    if (added.length === 0 && changed.length === 0 && removed.length === 0) {
+      this.rows = next;
+      return result;
+    }
+    process.stderr.write(
+      `runtime: reload +${String(added.length)} ~${String(changed.length)} -${String(removed.length)}\n`,
+    );
+    for (const row of removed) {
+      const wasRunning = this.states.get(row.id) === "running";
+      await this.dropRow(row.id, "removed");
+      this.states.delete(row.id);
+      if (wasRunning) this.publish("kernel.plugin.stopped", { plugin: row.id, reason: "shutdown", trigger: "config" });
+    }
+    for (const row of changed) {
+      const wasRunning = this.states.get(row.id) === "running";
+      await this.dropRow(row.id, "changed");
+      if (wasRunning) this.publish("kernel.plugin.stopped", { plugin: row.id, reason: "shutdown", trigger: "config" });
+    }
+    this.rows = next;
+    for (const row of [...added, ...changed]) {
+      if (row.disabled) {
+        this.states.set(row.id, "disabled");
+        this.errors.delete(row.id);
+        continue;
+      }
+      await this.loadRow(row);
+    }
+    for (const row of this.startOrder()) await this.startRow(row, "config");
+    for (const row of changed) {
+      if (row.disabled || this.states.get(row.id) === "running") continue;
+      const old = previous.get(row.id);
+      if (old === undefined) continue;
+      process.stderr.write(`runtime: rolling back ${row.id} to the previous row after a failed reload\n`);
+      await this.dropRow(row.id, "rollback");
+      this.rows = this.rows.map((candidate) => (candidate.id === old.id ? old : candidate));
+      if (old.disabled) {
+        this.states.set(old.id, "disabled");
+        continue;
+      }
+      await this.loadRow(old);
+      if (this.states.get(old.id) === "starting") await this.startRow(old, "config");
+      if (this.states.get(old.id) === "running") {
+        result.rolledBack.push(old.id);
+        this.publish("kernel.plugin.rolled_back", { plugin: old.id, trigger: "config" });
+      } else {
+        result.failed.push(old.id);
+      }
+    }
+    for (const row of added) {
+      if (!row.disabled && this.states.get(row.id) !== "running" && !result.failed.includes(row.id)) {
+        result.failed.push(row.id);
+      }
+    }
+    this.snapshot();
+    this.publishStatus();
+    return result;
+  }
+
   async restart(plugin: string, reason: string): Promise<void> {
     const row = this.rows.find((candidate) => candidate.id === plugin);
     if (row === undefined) throw new Error(`no plugin ${plugin}`);
-    for (const [subscription, found] of [...this.subscriptions]) {
-      if (found.plugin === plugin) this.subscriptions.delete(subscription);
-    }
+    const wasRunning = this.states.get(plugin) === "running";
     this.states.set(plugin, "recovering");
     this.publishStatus();
-    for (const [capability, owner] of [...this.table]) if (owner === plugin) this.table.delete(capability);
+    await this.dropRow(plugin, "reload");
     this.snapshot();
-    try {
-      await this.host.request(HOST_METHOD.UNLOAD, { plugin, reason: "reload" });
-      await this.loadRow(row);
-      await this.startRow(row);
-      this.publish("kernel.plugin.stopped", { plugin, reason: "shutdown", trigger: reason });
-    } catch (error) {
-      this.markFailed(row, messageOf(error));
+    if (wasRunning) this.publish("kernel.plugin.stopped", { plugin, reason: "shutdown", trigger: reason });
+    await this.loadRow(row);
+    if (this.states.get(plugin) === "starting") await this.startRow(row, reason);
+    if (this.states.get(plugin) !== "running") {
+      const message = this.errors.get(plugin) ?? "the plugin did not start";
       this.snapshot();
       this.publishStatus();
-      throw new Error(`restart ${plugin} failed: ${messageOf(error)}`);
+      throw new Error(`restart ${plugin} failed: ${message}`);
     }
     this.snapshot();
     this.publishStatus();

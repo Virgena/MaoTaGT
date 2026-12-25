@@ -65,7 +65,7 @@ A package never asks where it runs. Spawned as its own process, a plugin writes 
 
 `assertSupportedJsonSchema` accepts only the scalar `type` list above, `properties`, `required`, boolean `additionalProperties`, `items`, scalar `enum` and `const`, `oneOf`, plus `description`, `title` and `default`. Anything else is a `JsonSchemaError` that lists every offending path at once, so one declaration cannot fail twice.
 
-`validateParameters(schema, args)` returns a path-qualified list of everything wrong with a value, or an empty list. A tool method answers with `ToolArgsError` when it is non-empty, and the loop turns that into a readable `{ error }` result instead of ending the turn.
+`validateParameters(schema, args)` returns a path-qualified list of everything wrong with a value, or an empty list. A tool method answers with `ToolArgsError` when it is non-empty, and the loop turns that into a readable `{ error }` result instead of ending the turn. A missing or malformed host argument is not the model's argument problem: `run` validates the model's parameters against the published schema and then checks the host-filled values separately, answering `ToolHostArgsError` with the source the host failed to supply.
 
 -----
 
@@ -81,17 +81,17 @@ A package never asks where it runs. Spawned as its own process, a plugin writes 
 | [`src/plugin.ts`](src/plugin.ts) | `runPlugin`, `serve`, the initialize / start / invoke / shutdown handshake, `ProviderStream` and the unknown-config-key warning. |
 | [`src/glob.ts`](src/glob.ts) | `patternToRegExp`: the `**`, `*` and `?` matcher the file tools and the skill roots share. |
 | [`src/json-schema.ts`](src/json-schema.ts) | The controlled subset: `assertSupportedJsonSchema` and `validateJsonSchemaValue`. |
-| [`src/tool.ts`](src/tool.ts) | `defineTools`, `ToolArgsError`, host arguments and the two compiled schemas. |
+| [`src/tool.ts`](src/tool.ts) | `defineTools`, `ToolArgsError`, `ToolHostArgsError`, host arguments and the compiled schemas. |
 | [`src/config-keys.check.ts`](src/config-keys.check.ts) | The unknown-key warning, checked by a script. |
 | [`src/tool-schema.check.ts`](src/tool-schema.check.ts) | The declaration and value checks, checked by a script. |
 
-### One declaration, two schemas
+### One declaration, one model schema
 
-A blueprint's `parameters` compiles into two objects. The published one becomes the model-visible `input_schema`; the validation one adds every host argument as required, except a source that is allowed to be absent. `describe` returns the published schema plus `host_args`, so the host knows what to inject without the model ever seeing those names. A host argument that is `required`, whose type is neither `string` nor `object`, or that appears below the top level is a declaration error rather than a runtime one.
+A blueprint's `parameters` compiles into the model-visible `input_schema` from its non-host fields, and its host fields into a separate host-only schema plus `host_args`. `describe` returns the published schema and `host_args`, so the host knows what to inject without the model ever seeing those names. A host argument that is `required`, whose type is neither `string` nor `object`, or that appears below the top level is a declaration error rather than a runtime one.
 
 ### Runs after validation, never before
 
-`run` validates first and only then calls the blueprint. `classify` validates the same way and answers `safe: false` for bad arguments or a throwing `safe`, so a call that is about to fail on its arguments still runs alone instead of beside a safe call.
+`run` validates the model's parameters first, then the values the host supplied, and only then calls the blueprint. A missing required host value or a host value of the wrong shape answers `ToolHostArgsError`, naming the tool, the argument and its source; the session-cwd case says the session has no working directory instead of blaming the arguments. `classify` validates the same way and answers `safe: false` for bad arguments, a missing host value or a throwing `safe`, so a call that is about to fail still runs alone instead of beside a safe call.
 
 Five facts bound this contract. The host sources are a fixed set, `session_cwd`, `session_id`, `call_id`, `subagent` and `session_touched`, so a tool that needs another one cannot declare it, and only the optional ones may be missing from the arguments. Only the input side of a tool is described, because there is no output schema. The schema subset is closed: `pattern`, `minimum`, `maximum` and `$ref` are refused, so a tool that needs them needs a change here first. `oneOf` branches are checked for shape and not for exclusivity. And a capability name and a version range are all the routing check there is, because there is no permission layer.
 

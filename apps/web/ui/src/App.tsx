@@ -399,7 +399,10 @@ export function App() {
       delete next[session.id];
       return next;
     });
-    setActive({ id: session.id, cwd: session.cwd === "" ? DEFAULT_PROJECT : session.cwd });
+    setActive({
+      id: session.id,
+      cwd: session.cwd === "" ? (defaultProject ?? session.cwd) : session.cwd,
+    });
   };
 
   const changeWorkspace = useCallback(async (

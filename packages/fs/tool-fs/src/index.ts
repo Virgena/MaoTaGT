@@ -134,11 +134,16 @@ export const definition: Definition = {
         await toolkit.methods.run({ file_path: "a.txt" }, { capability: "tool.read" } as unknown as Call);
         return null;
       } catch (error) {
-        return error instanceof Error ? error.message : String(error);
+        return error;
       }
     })();
-    if (noCwd !== "invalid arguments: arguments.cwd is required") {
-      problems.push(`run without a session directory said ${JSON.stringify(noCwd)}`);
+    if (
+      noCwd === null ||
+      !(noCwd instanceof Error) ||
+      noCwd.name !== "ToolHostArgsError" ||
+      !noCwd.message.includes("the host did not provide arguments.cwd (session_cwd)")
+    ) {
+      problems.push(`run without a session directory said ${JSON.stringify(noCwd instanceof Error ? noCwd.message : noCwd)}`);
     }
 
     const dir = mkdtempSync(join(tmpdir(), "maota-tool-fs-"));

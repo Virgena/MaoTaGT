@@ -28,6 +28,9 @@ if (profileDir === undefined) {
 }
 
 const rows = await discover(profileDir, installAnchor ?? profileDir, profile ?? "default", configPath);
+const profileDirectory: string = profileDir;
+const installDirectory: string = installAnchor ?? profileDir;
+const profileName: string = profile ?? "default";
 
 if (check) {
   const missing = rows.filter((row) => !row.disabled && row.entry === "");
@@ -58,6 +61,19 @@ const registry = new Registry(rows, host, trunk);
 let exiting = false;
 let stopping = false;
 let recoveries: number[] = [];
+let operations: Promise<void> = Promise.resolve();
+
+function serial<T>(work: () => Promise<T>): Promise<T> {
+  const run = operations.then(work, work);
+  operations = run.then(() => undefined, () => undefined);
+  return run;
+}
+
+async function reloadSet(): Promise<Record<string, unknown>> {
+  const fresh = await discover(profileDirectory, installDirectory, profileName, configPath);
+  const result = await registry.reconcile(fresh);
+  return { ...result };
+}
 
 function stop(code: number): void {
   if (exiting) return;
@@ -118,7 +134,7 @@ async function recover(code: number | null): Promise<void> {
     host = PluginProcess.start(hostEntry(), process.env);
     registry.rebind(host);
     wire(host);
-    await registry.boot();
+    await serial(() => registry.boot());
   } catch (error) {
     process.stderr.write(`runtime: restarting the plugin process failed: ${messageOf(error)}\n`);
     registry.publish("kernel.runtime.status", { state: "failed", ready: 0, total: enabled });
@@ -161,12 +177,18 @@ trunk.onRequest((request, reply: Reply, fail: Fail) => {
     case "restart": {
       const plugin = typeof params["plugin"] === "string" ? params["plugin"] : "";
       const reason = typeof params["reason"] === "string" ? params["reason"] : "manual";
-      registry.restart(plugin, reason).then(
+      serial(() => registry.restart(plugin, reason)).then(
         () => reply({}),
         (error: unknown) => fail(-32011, messageOf(error), { plugin }),
       );
       return;
     }
+    case "reload":
+      serial(reloadSet).then(
+        (result) => reply(result),
+        (error: unknown) => fail(-32603, messageOf(error)),
+      );
+      return;
     case "status":
       reply(registry.status());
       return;

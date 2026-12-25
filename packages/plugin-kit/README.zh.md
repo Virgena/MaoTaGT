@@ -65,7 +65,7 @@ kind: "package-reference"
 
 `assertSupportedJsonSchema` 只接受上面那份标量 `type` 清单、`properties`、`required`、布尔 `additionalProperties`、`items`、标量 `enum` 与 `const`、`oneOf`，以及 `description`、`title`、`default`。其余关键字一律是 `JsonSchemaError`，并把所有违规路径一次列全，所以同一份声明不会分两次失败。
 
-`validateParameters(schema, args)` 返回带路径的违规清单，全部合法时返回空表。非空时工具方法以 `ToolArgsError` 作答，循环会把它变成模型可读的 `{ error }` 结果，而不是直接结束这一轮。
+`validateParameters(schema, args)` 返回带路径的违规清单，全部合法时返回空表。非空时工具方法以 `ToolArgsError` 作答，循环会把它变成模型可读的 `{ error }` 结果，而不是直接结束这一轮。缺失或形状不对的宿主参数不属于模型的参数错误：`run` 先按公开 schema 校验模型参数，再单独校验宿主填入的值，缺值时以 `ToolHostArgsError` 作答，并点名宿主没有交出的来源。
 
 -----
 
@@ -81,17 +81,17 @@ kind: "package-reference"
 | [`src/plugin.ts`](src/plugin.ts) | `runPlugin`、`serve`、initialize / start / invoke / shutdown 握手、`ProviderStream`，以及未知配置键告警。 |
 | [`src/glob.ts`](src/glob.ts) | `patternToRegExp`：文件工具与技能根共用的 `**`、`*`、`?` 匹配器。 |
 | [`src/json-schema.ts`](src/json-schema.ts) | 受控子集：`assertSupportedJsonSchema` 与 `validateJsonSchemaValue`。 |
-| [`src/tool.ts`](src/tool.ts) | `defineTools`、`ToolArgsError`、宿主参数，以及编译出的两份 schema。 |
+| [`src/tool.ts`](src/tool.ts) | `defineTools`、`ToolArgsError`、`ToolHostArgsError`、宿主参数，以及编译出的 schema。 |
 | [`src/config-keys.check.ts`](src/config-keys.check.ts) | 未知键告警，由脚本检查。 |
 | [`src/tool-schema.check.ts`](src/tool-schema.check.ts) | 声明与取值的检查，由脚本检查。 |
 
-### 一份声明，两份 schema
+### 一份声明，一份模型 schema
 
-一份声明的 `parameters` 会编译成两个对象。公开的那份成为模型可见的 `input_schema`；校验的那份把每个宿主参数都加成必填，只有允许缺席的来源除外。`describe` 返回公开 schema 加 `host_args`，于是宿主知道该注入什么，而模型始终看不到这些名字。宿主参数若写成 `required`、若类型既不是 `string` 也不是 `object`、若出现在顶层以下，都是声明期错误而不是运行期错误。
+一份声明的 `parameters` 把非宿主字段编译成模型可见的 `input_schema`，把宿主字段编译成单独的宿主 schema 与 `host_args`。`describe` 返回公开 schema 加 `host_args`，于是宿主知道该注入什么，而模型始终看不到这些名字。宿主参数若写成 `required`、若类型既不是 `string` 也不是 `object`、若出现在顶层以下，都是声明期错误而不是运行期错误。
 
 ### 先校验，再运行
 
-`run` 先校验，之后才调声明体。`classify` 同样先校验，并对非法参数或抛错的 `safe` 答 `safe: false`，所以一个参数注定非法的调用仍会单独执行，而不会和别的安全调用并排跑。
+`run` 先校验模型参数，再校验宿主交来的值，之后才调声明体。缺少必填的宿主值或宿主值形状不对时以 `ToolHostArgsError` 作答，点名工具、参数和来源；`session_cwd` 缺失时说明会话没有工作目录，而不是把错推给参数。`classify` 同样先校验，并对非法参数、缺失宿主值或抛错的 `safe` 答 `safe: false`，所以一个注定失败的调用仍会单独执行，而不会和别的安全调用并排跑。
 
 五条事实界定了这份契约。host 源是一个固定集合，`session_cwd`、`session_id`、`call_id`、`subagent` 与 `session_touched`，所以需要别的东西的工具没法声明它，而且只有可选的那些允许在参数里缺席。工具只有输入侧被描述，因为没有输出 schema。schema 子集是封闭的：`pattern`、`minimum`、`maximum` 与 `$ref` 会被拒绝，需要它们的工具得先改这里。`oneOf` 的分支只检查形状，不检查排他性。路由检查只有能力名与版本范围，因为没有权限层。
 

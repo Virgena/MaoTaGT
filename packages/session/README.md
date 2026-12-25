@@ -36,6 +36,8 @@ Stored conversations: one JSON document per session and working directory, holdi
 | `save_todos` | `{ id, cwd, todos }` | The plan projection after the write. |
 | `events` | `{ id, cwd }` | `{ events, todos }`: the plan events the document keeps, and the projection folded from them. |
 
+A session written before workspaces existed can carry an empty `cwd`, which stores it under the default directory. The first `load`, `save`, `set_thinking`, `delete` or `children` call that names a real working directory adopts it: the document, its history and the subagent sessions under it move to that directory and their `cwd` fields are rewritten. A session loaded with the empty working directory stays where it is.
+
 ### Events
 
 A successful `delete` publishes `session.deleted` with `{ id, cwd }`. Jobs and schedules use this to cancel work owned by the deleted session.

@@ -282,7 +282,10 @@ export const definition: Definition = {
         return error instanceof Error ? error.message : String(error);
       }
     })();
-    if (typeof refused !== "string" || !refused.includes("arguments.workdir is required")) {
+    if (
+      typeof refused !== "string" ||
+      !refused.includes("the host did not provide arguments.workdir (session_cwd)")
+    ) {
       problems.push(`run without a session directory said ${JSON.stringify(refused)}`);
     }
 

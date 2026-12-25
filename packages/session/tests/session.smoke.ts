@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -105,6 +105,38 @@ try {
   assert.equal(traced.messages[1]?.reasoning, "read first", "a session should keep read-only reasoning metadata");
   assert.equal(traced.messages[1]?.reasoning_ms, 1250);
   assert.equal(traced.messages[1]?.steps, 2);
+
+  const legacyChild = { id: "legacy-one", cwd: "", call_id: "call_legacy", type: "explore", description: "old child" };
+  save(root, { id: "legacy-one", cwd: "", title: "legacy", messages }, limits);
+  save(root, { id: "legacy-child", cwd: "", title: "old child", messages, parent: legacyChild }, limits);
+  mkdirSync(join(root, encodeDir(""), "legacy-one.history"), { recursive: true });
+  writeFileSync(join(root, encodeDir(""), "legacy-one.history", "marker.txt"), "kept");
+  const defaultDir = join(root, encodeDir("E:\\default-work"));
+  const adopted = load(root, "legacy-one", "E:\\default-work", limits);
+  assert.equal(adopted.cwd, "E:\\default-work", "opening a legacy session in a workspace adopts it");
+  assert.equal(adopted.title, "legacy", "adoption should keep the transcript");
+  assert.deepEqual(adopted.messages, messages);
+  assert.equal(existsSync(join(root, encodeDir(""), "legacy-one.json")), false, "the legacy document should move");
+  assert.equal(existsSync(join(root, encodeDir(""), "legacy-one.history")), false, "the legacy history should move");
+  assert.equal(
+    readFileSync(join(defaultDir, "legacy-one.history", "marker.txt"), "utf8"),
+    "kept",
+    "adoption should move the history directory whole",
+  );
+  assert.ok(list(root).some((item) => item.id === "legacy-one" && item.cwd === "E:\\default-work"), "the index should name the new directory");
+  assert.equal(list(root).some((item) => item.id === "legacy-one" && item.cwd === ""), false, "the index should drop the legacy entry");
+  const adoptedChild = load(root, "legacy-child", "E:\\default-work", limits);
+  assert.equal(adoptedChild.cwd, "E:\\default-work", "a child under an adopted session moves with it");
+  assert.equal(adoptedChild.parent?.cwd, "E:\\default-work", "the child's link should follow the move");
+  assert.deepEqual(
+    childrenOf(root, "legacy-one", "E:\\default-work").map((entry) => entry.id),
+    ["legacy-child"],
+    "children should be found under the adopted directory",
+  );
+  save(root, { id: "legacy-two", cwd: "", title: "saved later", messages }, limits);
+  save(root, { id: "legacy-two", cwd: "E:\\default-work", title: "saved later", messages }, limits);
+  assert.equal(existsSync(join(root, encodeDir(""), "legacy-two.json")), false, "saving under a workspace adopts the legacy document");
+  assert.equal(load(root, "legacy-two", "E:\\default-work", limits).title, "saved later");
 } finally {
   rmSync(root, { recursive: true, force: true });
 }

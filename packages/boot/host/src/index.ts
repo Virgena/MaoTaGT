@@ -250,6 +250,10 @@ export class Host {
     await this.request("restart", { plugin, reason });
   }
 
+  async reload(): Promise<void> {
+    await this.request("reload", {});
+  }
+
   private request(method: string, params: unknown): Promise<unknown> {
     if (this.dead) return Promise.reject(this.dead);
     const id = ++this.nextId;

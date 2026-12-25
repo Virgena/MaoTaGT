@@ -86,7 +86,7 @@ Every refusal is a `-32602`, so the loop hands the model an `{ error }` result a
 | `old_string appears N times in ...` | An edit matches more than once and `replace_all` is not true. |
 | `old_string was not found in ...` | An edit matches nothing. |
 | `offset N is past the M lines of ...` | A read starts beyond the end of the file. |
-| `invalid arguments: arguments.cwd is required` | The host did not inject a working directory. |
+| `tool "read" cannot run: the host did not provide arguments.cwd (session_cwd); the session has no working directory; ...` | The host did not inject a working directory because the session has none. |
 
 -----
 
@@ -104,7 +104,7 @@ Every refusal is a `-32602`, so the loop hands the model an `{ error }` result a
 
 ### One definition, three capabilities
 
-All three blueprints go through `defineTools`, so the published schema, the validation schema, the host argument and the safety policy are compiled once from one declaration each. `cwd` is declared with `host: "session_cwd"`, which keeps it out of the model's schema and makes it required at run time. The plugin answers `describe`, `policy`, `run` and `classify` for whichever capability the kernel addressed.
+All three blueprints go through `defineTools`, so the published schema, the host argument and the safety policy are compiled once from one declaration each. `cwd` is declared with `host: "session_cwd"`, which keeps it out of the model's schema and checks it as a host argument at run time. The plugin answers `describe`, `policy`, `run` and `classify` for whichever capability the kernel addressed.
 
 ### Reading a window
 

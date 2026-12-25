@@ -86,7 +86,7 @@ kind: "package-reference"
 | `old_string appears N times in ...` | 改匹配到不止一处，而 `replace_all` 不为真。 |
 | `old_string was not found in ...` | 改一处都没匹配上。 |
 | `offset N is past the M lines of ...` | 读的起点越过了文件末尾。 |
-| `invalid arguments: arguments.cwd is required` | 宿主没有注入工作目录。 |
+| `tool "read" cannot run: the host did not provide arguments.cwd (session_cwd); the session has no working directory; ...` | 会话没有工作目录，宿主因此没有注入工作目录。 |
 
 -----
 
@@ -104,7 +104,7 @@ kind: "package-reference"
 
 ### 一份定义，三个能力
 
-三份声明都走 `defineTools`，所以公开 schema、校验 schema、宿主参数与安全策略，都各由同一份声明编译一次。`cwd` 声明为 `host: "session_cwd"`，这既让它不进模型的 schema，又让它在运行期成为必填。内核寻址到哪个能力，插件就为哪个能力答 `describe`、`policy`、`run` 与 `classify`。
+三份声明都走 `defineTools`，所以公开 schema、宿主参数与安全策略，都各由同一份声明编译一次。`cwd` 声明为 `host: "session_cwd"`，这既让它不进模型的 schema，又让它在运行期作为宿主参数被检查。内核寻址到哪个能力，插件就为哪个能力答 `describe`、`policy`、`run` 与 `classify`。
 
 ### 读一个窗口
 

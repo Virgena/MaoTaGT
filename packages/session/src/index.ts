@@ -131,7 +131,7 @@ export const definition: Definition = {
     },
     children(params) {
       return serially(keyOf(params), () => ({
-        children: childrenOf(settings.root, params?.id, params?.cwd),
+        children: childrenOf(settings.root, params?.id, params?.cwd, settings.limits),
       }));
     },
 

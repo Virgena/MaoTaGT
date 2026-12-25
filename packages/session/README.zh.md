@@ -36,6 +36,8 @@ kind: "package-reference"
 | `save_todos` | `{ id, cwd, todos }` | 写入之后的计划投影。 |
 | `events` | `{ id, cwd }` | `{ events, todos }`：文档留下的那些计划事件，以及从它们折出来的投影。 |
 
+工作区问世之前写下的会话可能带着空的 `cwd`，因此住在默认目录里。第一次以真实工作目录调用 `load`、`save`、`set_thinking`、`delete` 或 `children` 时，它会被接收：文档、它的历史以及它下面的子代理会话一起搬到那个目录，`cwd` 字段随之改写。仍以空工作目录读取的会话留在原处。
+
 ### 事件
 
 `delete` 成功时发布 `session.deleted`，载荷为 `{ id, cwd }`。jobs 与 schedule 用它取消已删除 session 拥有的工作。
