@@ -26,13 +26,13 @@ One package holds two things, because they are the same vocabulary: the dialect 
 
 | Method | Parameters | Answer |
 |---|---|---|
-| `list` | `{ cwd?, touched? }` | `{ complete, skills }`: one summary per skill, sorted by name. `complete` is false once any provider or candidate could not be read. |
-| `load` | `{ name, cwd?, touched? }` | `{ skill }`: the summary plus `content`. An unknown name is refused with `-32602`, and so is a name that is switched off or whose `paths` match nothing touched. |
+| `list` | `{ cwd?, touched?, explicit? }` | `{ complete, skills }`: one summary per skill, sorted by name. `complete` is false once any provider or candidate could not be read. |
+| `load` | `{ name, cwd?, touched?, explicit? }` | `{ skill }`: the summary plus `content`. An unknown name is refused with `-32602`, and so is a name that is switched off or whose `paths` match nothing touched unless `explicit` is true. |
 | `catalog` | `{ cwd?, touched? }` | `{ complete, entries, text }`: the entries the model may invoke, and the rendered block. |
 | `conflicts` | `{ cwd? }` | `{ conflicts, disabled, total }`: every name two providers both publish, with the winner and the ones it hid. |
 | `disable` / `enable` | `{ name, cwd? }` | `{ disabled }`: the names this deployment is not showing. An unknown name is refused with `-32602`. |
 
-`cwd` is the session's working directory and decides which project root the providers scan. `touched` is the list of paths the session has already touched, and it is what activates a conditional skill. `catalog_description_max` (default 500) and `catalog_max_chars` (default 8000) are the two config keys, both budgets for the rendered block.
+`cwd` is the session's working directory and decides which project root the providers scan. `touched` is the list of paths the session has already touched, and it is what activates a conditional skill. `explicit` is true when a person asks for the list or loads a skill by hand (the web menu, or a typed `/name`): a conditional skill then reports `active: true` and loads without a touched match. The model catalog and the skill tool never pass it. `catalog_description_max` (default 500) and `catalog_max_chars` (default 8000) are the two config keys, both budgets for the rendered block.
 
 ### What crosses the boundary
 
@@ -43,7 +43,7 @@ One package holds two things, because they are the same vocabulary: the dialect 
 | `SkillCandidate` | `SkillSummary` without `provider` and `active`, plus `rank` and `locator` |
 | `SkillControl` | `tools_allow?`, `model?`, `hooks?`, `context?`: the run-scoped half, which a tool result carries to the loop. |
 
-`provider` is the capability name that served the skill, so a consumer can say where it came from. `active` is true for a skill with no `paths`, and for one whose patterns match a touched path. `resourceBase` is the directory the skill's own files live in, which is what the model is told to read `references/`, `scripts/` and `assets/` from. The last four fields are the run-scoped half of a skill, and `readControl` is the reader that turns them into what a tool result hands the loop.
+`provider` is the capability name that served the skill, so a consumer can say where it came from. `active` is true for a skill with no `paths`, for one whose patterns match a touched path, and for every skill in an explicit listing. `resourceBase` is the directory the skill's own files live in, which is what the model is told to read `references/`, `scripts/` and `assets/` from. The last four fields are the run-scoped half of a skill, and `readControl` is the reader that turns them into what a tool result hands the loop.
 
 ### The frontmatter contract
 

@@ -26,13 +26,13 @@ kind: "package-reference"
 
 | 方法 | 参数 | 回答 |
 |---|---|---|
-| `list` | `{ cwd?, touched? }` | `{ complete, skills }`：每个技能一份摘要，按名字排序。只要有提供者或候选读不动，`complete` 就是 false。 |
-| `load` | `{ name, cwd?, touched? }` | `{ skill }`：摘要加上 `content`。名字不认识、被关掉、或者 `paths` 什么都没命中的，都用 `-32602` 拒绝。 |
+| `list` | `{ cwd?, touched?, explicit? }` | `{ complete, skills }`：每个技能一份摘要，按名字排序。只要有提供者或候选读不动，`complete` 就是 false。 |
+| `load` | `{ name, cwd?, touched?, explicit? }` | `{ skill }`：摘要加上 `content`。名字不认识、被关掉、或者 `paths` 什么都没命中且 `explicit` 不为真的，都用 `-32602` 拒绝。 |
 | `catalog` | `{ cwd?, touched? }` | `{ complete, entries, text }`：模型可以调用的那些条目，以及渲染好的整块文本。 |
 | `conflicts` | `{ cwd? }` | `{ conflicts, disabled, total }`：每个被两个提供者同时给出的名字，带上赢家和被它遮住的那些。 |
 | `disable` / `enable` | `{ name, cwd? }` | `{ disabled }`：这个部署当前不展示的名字。名字不认识时用 `-32602` 拒绝。 |
 
-`cwd` 是会话的工作目录，决定提供者去扫哪个项目根。`touched` 是这个会话已经碰过的路径，它就是把一个带条件的技能激活的东西。`catalog_description_max`（默认 500）与 `catalog_max_chars`（默认 8000）是两个配置键，都是渲染出来的那一块的预算。
+`cwd` 是会话的工作目录，决定提供者去扫哪个项目根。`touched` 是这个会话已经碰过的路径，它就是把一个带条件的技能激活的东西。人亲自列出技能或加载技能（网页菜单，或者手动输入的 `/name`）时 `explicit` 为真：带条件的技能这时会报 `active: true`，不需要命中碰过的路径也能加载。模型的目录和 skill 工具从不传它。`catalog_description_max`（默认 500）与 `catalog_max_chars`（默认 8000）是两个配置键，都是渲染出来的那一块的预算。
 
 ### 跨越边界的东西
 
@@ -43,7 +43,7 @@ kind: "package-reference"
 | `SkillCandidate` | 去掉 `provider` 与 `active` 的 `SkillSummary`，加上 `rank` 与 `locator` |
 | `SkillControl` | `tools_allow?`、`model?`、`hooks?`、`context?`：一次 run 的那一半，由工具结果带给 loop。 |
 
-`provider` 是提供这个技能的能力名，消费方因此能说出它从哪来。没有 `paths` 的技能 `active` 恒为真，声明了模式且命中某个碰过的路径的也是。`resourceBase` 是这个技能自己那些文件所在的目录，也就是模型被告知去读 `references/`、`scripts/` 和 `assets/` 的地方。最后四个字段是一次 run 的那一半，`readControl` 就是把这些字段读成工具结果交给 loop 的东西的那个读取器。
+`provider` 是提供这个技能的能力名，消费方因此能说出它从哪来。没有 `paths` 的技能 `active` 恒为真，声明了模式且命中某个碰过的路径的也是，显式列出时则每个技能都是。`resourceBase` 是这个技能自己那些文件所在的目录，也就是模型被告知去读 `references/`、`scripts/` 和 `assets/` 的地方。最后四个字段是一次 run 的那一半，`readControl` 就是把这些字段读成工具结果交给 loop 的东西的那个读取器。
 
 ### frontmatter 契约
 

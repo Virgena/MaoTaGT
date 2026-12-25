@@ -61,6 +61,22 @@ func testLauncher(t *testing.T) *launcher {
 	return newLauncher(context.Background(), t.TempDir(), t.TempDir(), "", "", log.New(io.Discard, "", 0))
 }
 
+func TestWebBannerBecomesTheNavigationTarget(t *testing.T) {
+	l := testLauncher(t)
+	if got := l.webTarget(); got != "" {
+		t.Fatalf("no banner yet, got target %q", got)
+	}
+	l.remember("MaoTa web: the web plugin is not listening; see the line above")
+	if got := l.webTarget(); got != "" {
+		t.Fatalf("a non-URL banner must not become a target, got %q", got)
+	}
+	l.remember("MaoTa web: http://127.0.0.1:54321")
+	want := "http://127.0.0.1:54321/?token=" + l.token
+	if got := l.webTarget(); got != want {
+		t.Fatalf("target: %q, want %q", got, want)
+	}
+}
+
 func TestNeedsKillOnlyWhileHostIsLive(t *testing.T) {
 	if needsKill(nil, false) {
 		t.Fatal("a host that was never started must not be killed")

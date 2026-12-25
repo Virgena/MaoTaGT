@@ -26,6 +26,7 @@ import {
 } from "./harness.ts";
 import { groupTraceTools, toolTarget, transcriptBlocks } from "../ui/src/execution.ts";
 import { reasoningFallback } from "../ui/src/thinking.ts";
+import { expandUserSkills } from "../src/bridge.ts";
 
 console.log(`web smoke: ${base}\n`);
 
@@ -235,6 +236,26 @@ await check("ui", async () => {
   }
 });
 
+await check("ui contributions", async () => {
+  const listed = (await call("ui.list")) as {
+    entries: Array<{ capability: string; slot: string; id: string; provider: string; script?: string }>;
+    problems: string[];
+  };
+  const demo = listed.entries.find((entry) => entry.capability === "ui.demo");
+  assert.equal(demo?.slot, "composer.tools", "a registered UI entry should report its slot");
+  assert.equal(demo?.id, "demo-switch", "a registered UI entry should report its id");
+  assert.equal(demo?.provider, "ui-demo", "the web plugin should name the plugin that registered it");
+  assert.ok(String(demo?.script).includes("export default"), "the client module should reach the page");
+  assert.deepEqual(listed.problems, [], "a working contribution should report no problem");
+  assert.equal((await call("ui.call", { capability: "ui.demo", params: { action: "toggle" } })).toggled, true);
+  assert.equal((await call("ui.call", { capability: "ui.demo", params: { action: "toggle" } })).toggled, false);
+  await assert.rejects(
+    call("ui.call", { capability: "ui.unknown", params: {} }),
+    (error: { code?: number }) => error.code === -32602,
+    "an unregistered contribution should be refused",
+  );
+});
+
 await check("skills.list", async () => {
   const listed = (await call("skills.list")) as {
     complete: boolean;
@@ -266,6 +287,46 @@ await check("skills.list", async () => {
     true,
     "a summary should not leak the provider's own rank",
   );
+});
+
+await check("explicit skill invocation", async () => {
+  const explicit = (await call("skills.list", { explicit: true })) as {
+    skills: Array<{ name: string; active: boolean }>;
+  };
+  assert.equal(
+    explicit.skills.find((skill) => skill.name === "plugin-authoring")?.active,
+    true,
+    "a user listing should offer a conditional skill",
+  );
+  const loaded = (await call("skills.load", { name: "plugin-authoring", cwd: "" })) as {
+    skill?: { content?: string };
+  };
+  assert.ok(
+    String(loaded.skill?.content ?? "").includes("Authoring a plugin"),
+    "an explicit load should hand back the skill body",
+  );
+  const fake = {
+    call: async (capability: string, method: string, params: { name?: string }) => {
+      if (capability !== "skill") throw new Error(`unexpected capability ${capability}`);
+      if (method === "list") {
+        return {
+          skills: [
+            { name: "open-skill", invocation: { userInvocable: true, modelInvocable: true } },
+            { name: "closed-skill", invocation: { userInvocable: false, modelInvocable: true } },
+          ],
+        };
+      }
+      if (method === "load") {
+        assert.equal(params.name, "open-skill", "only the open skill should be read");
+        return { skill: { name: "open-skill", description: "demo", source: "user", content: "BODY" } };
+      }
+      throw new Error(`unexpected method ${method}`);
+    },
+  } as unknown as Parameters<typeof expandUserSkills>[0];
+  const expanded = await expandUserSkills(fake, "run /open-skill and /closed-skill now", "");
+  assert.ok(expanded.includes('<skill_content name="open-skill">'), "the user token should become a skill block");
+  assert.ok(expanded.includes("BODY"), "the skill body should reach the message");
+  assert.ok(expanded.includes("/closed-skill"), "a skill closed to the user should stay as typed");
 });
 
 startStream();

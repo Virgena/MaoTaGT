@@ -28,8 +28,8 @@ importers:
         specifier: ^22.20.2
         version: 22.20.2
       '@virgena/blmoadll':
-        specifier: ^0.2.0-dev.2
-        version: 0.2.0-dev.2
+        specifier: ^0.2.0-dev.3
+        version: 0.2.0-dev.3
       tsdown:
         specifier: ^0.23.0
         version: 0.23.0(typescript@7.0.2)
@@ -115,6 +115,9 @@ importers:
       '@maota/plugin-kit':
         specifier: workspace:*
         version: link:../../packages/plugin-kit
+      '@maota/skill':
+        specifier: workspace:*
+        version: link:../../packages/skill/skill
       dompurify:
         specifier: ^3
         version: 3.4.15
@@ -144,8 +147,8 @@ importers:
         specifier: ^19
         version: 19.3.0(@types/react@19.3.0)
       '@virgena/blmoadll':
-        specifier: ^0.2.0-dev.2
-        version: 0.2.0-dev.2
+        specifier: ^0.2.0-dev.3
+        version: 0.2.0-dev.3
       '@vitejs/plugin-react':
         specifier: ^5
         version: 5.2.0(vite@7.3.6(@types/node@22.20.2)(jiti@2.7.0)(lightningcss@1.33.0)(yaml@2.9.1))
@@ -223,8 +226,8 @@ importers:
         specifier: workspace:*
         version: link:../../plugin-kit
       '@virgena/blmoadll':
-        specifier: ^0.2.0-dev.2
-        version: 0.2.0-dev.2
+        specifier: ^0.2.0-dev.3
+        version: 0.2.0-dev.3
       semver:
         specifier: ^7.7.3
         version: 7.8.5
@@ -254,8 +257,8 @@ importers:
   packages/boot/host:
     devDependencies:
       '@virgena/blmoadll':
-        specifier: ^0.2.0-dev.2
-        version: 0.2.0-dev.2
+        specifier: ^0.2.0-dev.3
+        version: 0.2.0-dev.3
 
   packages/boot/plugin-host:
     dependencies:
@@ -1761,13 +1764,13 @@ packages:
   '@ungap/structured-clone@1.4.0':
     resolution: {integrity: sha512-1mEZtMKPM09vDmQt5y7YvmN2+DFTP7Tg0EWXdic8/C6VRnpb33e4ghisCIE3WZjsE2N8mf+QV1Zqh7ZFYLWInQ==}
 
-  '@virgena/blmoadll-win32-x64@0.2.0-dev.2':
-    resolution: {integrity: sha512-9Tu4CIughIBwdr9AR8WS/QBhcDTUQyaGEuRXVfCwktfBLASVJqLaNlrX4T6iugNbVQcgimtIwZLT3cVB+SpwSw==}
+  '@virgena/blmoadll-win32-x64@0.2.0-dev.3':
+    resolution: {integrity: sha512-zT2nhhhQcX3adCrHgiuvFQ0PNcrA1eYGd+ZI1vyk+Kh2sQcyofxhsJ+de8A43OpR4V0c5pS9sK6sNrQXr7SThQ==}
     cpu: [x64]
     os: [win32]
 
-  '@virgena/blmoadll@0.2.0-dev.2':
-    resolution: {integrity: sha512-YY1QpGxpRWCN+UqxHJVKzvV2NuGIHwAE5lf89MDsE1MSYW9Dsm+RfWTbhViURTzHeQ5NjWCJLsGKRoIfwMDIoQ==}
+  '@virgena/blmoadll@0.2.0-dev.3':
+    resolution: {integrity: sha512-rRdB2jHhMKOxJ3jfrENTSaSHJBxQkrO62rtjOEPGXbG/Q5X6DYapP2UkLVZwdc32aURmtYoqCzOfWN9GXy+/zQ==}
     cpu: [x64]
     os: [win32]
     hasBin: true
@@ -2124,6 +2127,7 @@ packages:
   dts-resolver@3.0.0:
     resolution: {integrity: sha512-1T1f+z+4tl9XD+m+0HBgWoL/nm0bOIffyWaUuUSBlFg/86IWvfx+wjNaO/ybU0AJzG9/Mi5hBUgGV6zCmWEN7Q==}
     engines: {node: ^22.18.0 || >=24.0.0}
+    deprecated: 'Deprecated: oxc-resolver now has a built-in .d.ts resolver. Use ResolverFactory#resolveDtsSync from oxc-resolver >= 11.25.0 instead. See https://github.com/sxzz/dts-resolver#migration'
     peerDependencies:
       oxc-resolver: '>=11.0.0'
     peerDependenciesMeta:
@@ -3186,23 +3190,29 @@ packages:
   yuku-analyzer@0.19.0:
     resolution: {integrity: sha512-Iu7DV5cWOQ3ERSA7oBquz/RT5IEGsUyUeCivYs9lQaZ4nSjM31yD17mH616JKcTyVoVWYivsFZ+twT3UyBosTA==}
     engines: {node: '>=14.18.0'}
+    deprecated: 'Yuku is now one package with one core. Use "yuku" instead: https://yuku.fyi/javascript/. Existing installs keep working but get no more fixes.'
 
   yuku-ast@0.10.2:
     resolution: {integrity: sha512-UnG9mA6giglCvSErft2/40TVFX750Sj1xgwddPLpG7J7rlr/P1wPADg9G2RK+d/1tNLtRVoLdMMOMVBB9561TQ==}
+    deprecated: 'Yuku is now one package with one core. Use "yuku" instead: https://yuku.fyi/javascript/. Existing installs keep working but get no more fixes.'
 
   yuku-ast@0.19.0:
     resolution: {integrity: sha512-PyCsiScaelhxBGzL8dyeJkLqvRZycoh78R31Vrt/WqYrm0hMFoKwIw/X7Dx5mBKLWAMlV9I9HEyBOHnj2gZVyw==}
     engines: {node: '>=14.18.0'}
+    deprecated: 'Yuku is now one package with one core. Use "yuku" instead: https://yuku.fyi/javascript/. Existing installs keep working but get no more fixes.'
 
   yuku-codegen@0.10.2:
     resolution: {integrity: sha512-hentl2dtrF6cPjiAirtkfxfFZBA6Hdm61UqRJ7cA0qrlDNMk9PZGOjw5w1mx3E0hu/6pHcJF4dJW+D0SXHPZOA==}
+    deprecated: 'Yuku is now one package with one core. Use "yuku" instead: https://yuku.fyi/javascript/. Existing installs keep working but get no more fixes.'
 
   yuku-core@0.19.0:
     resolution: {integrity: sha512-kYK9e1XdfirNhkipzW0wmMcSWcVF/CWnuugodfVYRCUwvoBefweL9HzB96OiKEhsx78V5WbUxbJqlizMX869Qg==}
     engines: {node: '>=14.18.0'}
+    deprecated: 'Yuku is now one package with one core. Use "yuku" instead: https://yuku.fyi/javascript/. Existing installs keep working but get no more fixes.'
 
   yuku-parser@0.10.2:
     resolution: {integrity: sha512-CgaU0/PPjCAIEZ3WQroosOxTY3eeKldAN3h+vk8pMNz4+jl1CZzBR4pW+K/rRPF112VooCL5FdjJoiMNjDrL2A==}
+    deprecated: 'Yuku is now one package with one core. Use "yuku" instead: https://yuku.fyi/javascript/. Existing installs keep working but get no more fixes.'
 
   zbsearch@4.0.4:
     resolution: {integrity: sha512-uajYItKQcOP6f1z+XqzJSIx1jQPe7PbXajElh7r60KGc1MoSIn/hH9d++SvtkT78GXrZB4fah/e8Ts8jFh2CGw==}
@@ -4054,12 +4064,12 @@ snapshots:
 
   '@ungap/structured-clone@1.4.0': {}
 
-  '@virgena/blmoadll-win32-x64@0.2.0-dev.2':
+  '@virgena/blmoadll-win32-x64@0.2.0-dev.3':
     optional: true
 
-  '@virgena/blmoadll@0.2.0-dev.2':
+  '@virgena/blmoadll@0.2.0-dev.3':
     optionalDependencies:
-      '@virgena/blmoadll-win32-x64': 0.2.0-dev.2
+      '@virgena/blmoadll-win32-x64': 0.2.0-dev.3
 
   '@vitejs/plugin-react@5.2.0(vite@7.3.6(@types/node@22.20.2)(jiti@2.7.0)(lightningcss@1.33.0)(yaml@2.9.1))':
     dependencies:

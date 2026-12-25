@@ -37,16 +37,25 @@ interface Settings {
   host: string;
   dev: boolean;
   open: boolean;
+  token: string;
 }
 
 
-function settingsFrom(config: Record<string, unknown>, env: string | undefined): Settings {
+function settingsFrom(config: Record<string, unknown>, env: string | undefined, envPort = process.env.MAOTA_WEB_PORT): Settings {
   const port = Number(config.port);
+  const envNumber = Number(envPort);
+  const envWins =
+    envPort !== undefined &&
+    envPort.trim() !== "" &&
+    Number.isInteger(envNumber) &&
+    envNumber >= 0 &&
+    envNumber <= 65535;
   return {
-    port: Number.isInteger(port) && port >= 0 && port <= 65535 ? port : 8341,
+    port: envWins ? envNumber : Number.isInteger(port) && port >= 0 && port <= 65535 ? port : 8341,
     host: typeof config.host === "string" && config.host.trim() !== "" ? config.host : "127.0.0.1",
     dev: typeof config.dev === "boolean" ? config.dev : env !== "production",
     open: typeof config.open === "boolean" ? config.open : false,
+    token: process.env.MAOTA_WEB_TOKEN?.trim() ?? "",
   };
 }
 
@@ -56,6 +65,13 @@ let server!: Server;
 let dev: { middlewares: Middleware; close(): Promise<void> } | null = null;
 let capabilities: Record<string, Route> = {};
 let channel: Channel | null = null;
+
+interface UiContribution {
+  capability: string;
+  provider: string;
+}
+
+const uiContributions = new Map<string, UiContribution>();
 
 function codeOf(error: unknown): number {
   return error instanceof CallError ? error.code : -32603;
@@ -132,10 +148,26 @@ function openBrowser(target: string, channel: Channel): void {
 
 async function handle(request: IncomingMessage, response: ServerResponse): Promise<void> {
   const pathname = new URL(request.url ?? "/", "http://127.0.0.1").pathname;
+  if (pathname === "/rpc" || pathname === "/events") {
+    if (!authorized(request)) {
+      write(response, 401, "application/json; charset=utf-8", JSON.stringify({ error: { code: -32001, message: "unauthorized" } }));
+      return;
+    }
+  }
   if (pathname === "/rpc") return await rpc(request, response);
   if (pathname === "/events") return events(request, response);
   if (dev !== null && (await middleware(dev.middlewares, request, response))) return;
   await sendStatic(response, pathname);
+}
+
+/// A desktop launch sets a per-launch token, so another local page cannot call
+/// the RPC surface while the app is open. A plain `maota serve` has no token
+/// and keeps its existing loopback behaviour.
+function authorized(request: IncomingMessage): boolean {
+  if (settings.token === "") return true;
+  const url = new URL(request.url ?? "/", "http://127.0.0.1");
+  if (url.searchParams.get("token") === settings.token) return true;
+  return request.headers.authorization === `Bearer ${settings.token}`;
 }
 
 async function rpc(request: IncomingMessage, response: ServerResponse): Promise<void> {
@@ -154,11 +186,76 @@ async function rpc(request: IncomingMessage, response: ServerResponse): Promise<
         ? await info()
         : method === "workspace.pick"
           ? await pickDirectory(params.default_path)
-          : await bridge.handle(method, params);
+          : method === "ui.list"
+            ? await listUiContributions(channel)
+            : method === "ui.call"
+              ? await callUiContribution(params)
+              : await bridge.handle(method, params);
     json(response, { result: result ?? null });
   } catch (error) {
     json(response, { error: { code: codeOf(error), message: messageOf(error) } });
   }
+}
+
+interface UiDescription {
+  slot: string;
+  id: string;
+  priority?: number;
+  order?: number;
+  title?: string;
+  script?: string;
+}
+
+function readUiDescription(raw: unknown): UiDescription | null {
+  if (raw === null || typeof raw !== "object" || Array.isArray(raw)) return null;
+  const input = raw as Record<string, unknown>;
+  if (typeof input.slot !== "string" || input.slot.trim() === "") return null;
+  if (typeof input.id !== "string" || input.id.trim() === "") return null;
+  if (input.priority !== undefined && typeof input.priority !== "number") return null;
+  if (input.order !== undefined && typeof input.order !== "number") return null;
+  if (input.title !== undefined && typeof input.title !== "string") return null;
+  if (input.script !== undefined && typeof input.script !== "string") return null;
+  return {
+    slot: input.slot,
+    id: input.id,
+    ...(input.priority === undefined ? {} : { priority: input.priority }),
+    ...(input.order === undefined ? {} : { order: input.order }),
+    ...(input.title === undefined ? {} : { title: input.title }),
+    ...(input.script === undefined ? {} : { script: input.script }),
+  };
+}
+
+async function listUiContributions(source: Channel | null): Promise<{
+  entries: Array<UiDescription & { capability: string; provider: string }>;
+  problems: string[];
+}> {
+  if (source === null) return { entries: [], problems: ["the web plugin is not started"] };
+  const entries: Array<UiDescription & { capability: string; provider: string }> = [];
+  const problems: string[] = [];
+  for (const [capability, meta] of uiContributions) {
+    try {
+      const raw = await source.call(capability, "describe", {});
+      const description = readUiDescription(raw);
+      if (description === null) {
+        problems.push(`${capability}: describe returned an unreadable contribution`);
+        continue;
+      }
+      entries.push({ ...description, capability, provider: meta.provider });
+    } catch (error) {
+      problems.push(`${capability}: ${messageOf(error)}`);
+    }
+  }
+  entries.sort((left, right) => (left.order ?? 0) - (right.order ?? 0) || left.capability.localeCompare(right.capability));
+  return { entries, problems };
+}
+
+async function callUiContribution(params: Record<string, unknown>): Promise<unknown> {
+  const capability = typeof params.capability === "string" ? params.capability : "";
+  if (!uiContributions.has(capability)) {
+    throw new CallError(-32602, `no such UI contribution: ${JSON.stringify(capability)}`);
+  }
+  if (channel === null) throw new CallError(-32011, "the plugin host is not running");
+  return await channel.call(capability, "call", params.params ?? {});
 }
 
 function events(request: IncomingMessage, response: ServerResponse): void {
@@ -224,6 +321,23 @@ async function readBody(request: IncomingMessage): Promise<string> {
   return Buffer.concat(chunks).toString("utf8");
 }
 
+function listenOnce(pipe: string): Promise<boolean> {
+  return new Promise<boolean>((resolve) => {
+    const onError = (): void => {
+      server.off("listening", onListening);
+      resolve(false);
+    };
+    const onListening = (): void => {
+      server.off("error", onError);
+      resolve(true);
+    };
+    server.once("error", onError);
+    server.once("listening", onListening);
+    if (pipe !== "") server.listen(pipe);
+    else server.listen(settings.port, settings.host);
+  });
+}
+
 function json(response: ServerResponse, payload: unknown): void {
   write(response, 200, "application/json; charset=utf-8", JSON.stringify(payload));
 }
@@ -263,7 +377,13 @@ export const definition: Definition = {
     if (!settings.dev) return;
     try {
       const vite = await import("vite");
-      dev = await vite.createServer({ configFile: VITE_CONFIG, server: { middlewareMode: true } });
+      // Vite's own HMR WebSocket server would take a fixed port (24678), which
+      // collides whenever a second dev instance runs. Attaching it to this
+      // server keeps HMR on the instance's own listening port (or pipe).
+      dev = await vite.createServer({
+        configFile: VITE_CONFIG,
+        server: { middlewareMode: true, hmr: { server } },
+      });
       wiring.channel.log("info", `web: serving the UI through Vite from ${UI}`);
     } catch (error) {
       dev = null;
@@ -276,12 +396,17 @@ export const definition: Definition = {
     channel = wiring.channel;
     await bridge.open();
     const pipe = desktopPipe();
-    await new Promise<void>((resolve) => {
-      server.once("error", () => resolve());
-      if (pipe !== "") server.listen(pipe, resolve);
-      else server.listen(settings.port, settings.host, resolve);
-    });
-    if (!server.listening) {
+    let listening = await listenOnce(pipe);
+    // Two instances on one machine are normal (a desktop window and a terminal,
+    // or two checkouts). Only an explicitly configured port is left to fail
+    // loudly; the default port moves to a free one and the printed URL carries
+    // the truth.
+    if (!listening && pipe === "" && settings.port !== 0 && !wiring.config.port) {
+      wiring.channel.log("warn", `web: port ${settings.port} is in use; trying a free port instead`);
+      settings.port = 0;
+      listening = await listenOnce("");
+    }
+    if (!listening) {
       wiring.channel.log(
         "warn",
         pipe !== ""
@@ -301,6 +426,41 @@ export const definition: Definition = {
 
   methods: {
     info,
+
+    /// A plugin contributes interface content by declaring an `ui.<name>`
+    /// capability registered with this service and implementing `describe`
+    /// (where the entry goes and the client module to run) and `call` (what
+    /// its widget can ask the host).
+    register(params, ctx) {
+      const capability = String(params?.capability ?? "");
+      if (!capability.startsWith("ui.")) {
+        throw new CallError(-32602, `not a UI contribution capability: ${capability}`);
+      }
+      if (ctx.registration?.service !== "web" || ctx.registration.capability !== capability) {
+        throw new CallError(-32602, `${ctx.caller} did not declare registration of ${capability}`);
+      }
+      const current = uiContributions.get(capability);
+      if (current !== undefined && current.provider !== ctx.caller) {
+        throw new CallError(-32602, `${capability} is already registered by ${current.provider}`);
+      }
+      uiContributions.set(capability, { capability, provider: ctx.caller });
+      return { registered: true };
+    },
+
+    unregister(params, ctx) {
+      const capability = String(params?.capability ?? "");
+      const current = uiContributions.get(capability);
+      if (current === undefined || current.provider !== ctx.caller) return { removed: false };
+      if (ctx.registration?.service !== "web" || ctx.registration.capability !== capability) {
+        throw new CallError(-32602, `${ctx.caller} did not declare registration of ${capability}`);
+      }
+      uiContributions.delete(capability);
+      return { removed: true };
+    },
+
+    async list(_params, ctx) {
+      return await listUiContributions(ctx.channel);
+    },
   },
 
   async close() {
@@ -312,21 +472,24 @@ export const definition: Definition = {
 
   selfCheck() {
     const problems: string[] = [];
-    const cases: Array<[Record<string, unknown>, string | undefined, Settings]> = [
-      [{}, undefined, { port: 8341, host: "127.0.0.1", dev: true, open: false }],
-      [{}, "production", { port: 8341, host: "127.0.0.1", dev: false, open: false }],
-      [{ dev: true }, "production", { port: 8341, host: "127.0.0.1", dev: true, open: false }],
-      [{ port: 0 }, undefined, { port: 0, host: "127.0.0.1", dev: true, open: false }],
-      [{ port: "abc" }, undefined, { port: 8341, host: "127.0.0.1", dev: true, open: false }],
-      [{ port: 70000 }, undefined, { port: 8341, host: "127.0.0.1", dev: true, open: false }],
-      [{ host: " ", port: 8080 }, undefined, { port: 8080, host: "127.0.0.1", dev: true, open: false }],
-      [{ host: "0.0.0.0" }, undefined, { port: 8341, host: "0.0.0.0", dev: true, open: false }],
-      [{ open: true }, undefined, { port: 8341, host: "127.0.0.1", dev: true, open: true }],
+    const token = process.env.MAOTA_WEB_TOKEN?.trim() ?? "";
+    const cases: Array<[Record<string, unknown>, string | undefined, string | undefined, Settings]> = [
+      [{}, undefined, undefined, { port: 8341, host: "127.0.0.1", dev: true, open: false, token }],
+      [{}, "production", undefined, { port: 8341, host: "127.0.0.1", dev: false, open: false, token }],
+      [{ dev: true }, "production", undefined, { port: 8341, host: "127.0.0.1", dev: true, open: false, token }],
+      [{ port: 0 }, undefined, undefined, { port: 0, host: "127.0.0.1", dev: true, open: false, token }],
+      [{ port: "abc" }, undefined, undefined, { port: 8341, host: "127.0.0.1", dev: true, open: false, token }],
+      [{ port: 70000 }, undefined, undefined, { port: 8341, host: "127.0.0.1", dev: true, open: false, token }],
+      [{ host: " ", port: 8080 }, undefined, undefined, { port: 8080, host: "127.0.0.1", dev: true, open: false, token }],
+      [{ host: "0.0.0.0" }, undefined, undefined, { port: 8341, host: "0.0.0.0", dev: true, open: false, token }],
+      [{ open: true }, undefined, undefined, { port: 8341, host: "127.0.0.1", dev: true, open: true, token }],
+      [{ port: 8341 }, "production", "0", { port: 0, host: "127.0.0.1", dev: false, open: false, token }],
+      [{ port: 8341 }, "production", "abc", { port: 8341, host: "127.0.0.1", dev: false, open: false, token }],
     ];
-    for (const [config, env, want] of cases) {
-      const got = settingsFrom(config, env);
+    for (const [config, env, envPort, want] of cases) {
+      const got = settingsFrom(config, env, envPort);
       if (JSON.stringify(got) !== JSON.stringify(want)) {
-        problems.push(`settingsFrom(${JSON.stringify(config)}, ${env}) = ${JSON.stringify(got)}`);
+        problems.push(`settingsFrom(${JSON.stringify(config)}, ${env}, ${String(envPort)}) = ${JSON.stringify(got)}`);
       }
     }
     if (!/^\d+\.\d+\.\d+/.test(VERSION)) problems.push(`version in package.json is ${JSON.stringify(VERSION)}`);

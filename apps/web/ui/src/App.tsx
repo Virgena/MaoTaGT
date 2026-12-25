@@ -13,12 +13,14 @@ import { useSidebarWidth } from "./useSidebarWidth.ts";
 import { describe } from "./lib/errors.ts";
 import { pickNative } from "./lib/folders.ts";
 import { adoptCatalog, setLang } from "./lib/i18n.ts";
+import { syncUiPlugins } from "./lib/uiPlugins.ts";
 import { reasoningFallback } from "./thinking.ts";
 import { tracePrefs } from "./tracePrefs.ts";
 import {
   call,
   type AppInfo,
   type Approval,
+  type HostEvent,
   type HostStatus,
   type ModelRoute,
   type SessionFile,
@@ -247,10 +249,18 @@ export function App() {
     setFailure,
     setHostStatus,
   });
+  const onHostEvent = useCallback((event: HostEvent): void => {
+    if (event.event === "ui.changed") {
+      void syncUiPlugins();
+      return;
+    }
+    handleEvent(event);
+  }, [handleEvent]);
   const reconnect = useCallback((): void => {
     // The stream came back after a drop: the extension host is what dropped, so
     // the page says so until the replay status arrives with the truth.
     setHostStatus({ state: "recovering", ready: 0, total: 0 });
+    void syncUiPlugins();
     const current = activeRef.current;
     if (current !== null && !drafts.current.has(current.id)) {
       void openSession(current.id, current.cwd);
@@ -259,7 +269,7 @@ export function App() {
     }
     void refreshSessions();
   }, [loadSpawned, openSession, rebuildApprovals, refreshSessions]);
-  useHostStream({ onEvent: handleEvent, onReconnect: reconnect });
+  useHostStream({ onEvent: onHostEvent, onReconnect: reconnect });
   useEffect(() => {
     if (hostStatus?.state !== "ready") return;
     const timer = setTimeout(() => setHostStatus(null), 3_000);
@@ -268,6 +278,7 @@ export function App() {
   useEffect(() => {
     void loadInfo();
     void refreshSessions();
+    void syncUiPlugins();
   }, [loadInfo, refreshSessions]);
   useEffect(() => {
     const fallback = reasoningFallback(info, modelRoute ?? info?.models?.default_route ?? null, thinking);

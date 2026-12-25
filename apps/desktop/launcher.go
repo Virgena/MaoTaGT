@@ -2,10 +2,13 @@ package main
 
 import (
 	"context"
+	"crypto/rand"
+	"encoding/hex"
 	"encoding/json"
 	"fmt"
 	"io"
 	"log"
+	"net/url"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -19,11 +22,11 @@ import (
 )
 
 const (
-	desktopURL   = "/ui/index.html"
+	webBanner    = "MaoTa web: "
 	readyTimeout = 90 * time.Second
-	pollInterval = 400 * time.Millisecond
+	pollInterval = 200 * time.Millisecond
 	killTimeout  = 3 * time.Second
-	ringKeep     = 20
+	ringKeep     = 40
 )
 
 type launcher struct {
@@ -31,6 +34,7 @@ type launcher struct {
 	dir     string
 	home    string
 	pipe    string
+	token   string
 	node    string
 	logger  *log.Logger
 	logPath string
@@ -39,6 +43,7 @@ type launcher struct {
 	cmd      *exec.Cmd
 	job      *processJob
 	ring     []string
+	webURL   string
 	exited   chan error
 	pending  []string
 	domReady bool
@@ -47,12 +52,23 @@ type launcher struct {
 	killer   func(int) error
 }
 
+/// The desktop window is the web interface served by the running host, not an
+/// interface baked into the executable. A per-launch token keeps another local
+/// page from calling the host RPC while the app is open.
+func launchToken() string {
+	buf := make([]byte, 24)
+	if _, err := rand.Read(buf); err != nil {
+		return strconv.FormatInt(time.Now().UnixNano(), 16)
+	}
+	return hex.EncodeToString(buf)
+}
+
 func newLauncher(ctx context.Context, dir, home, node, logPath string, logger *log.Logger) *launcher {
 	return &launcher{
 		ctx:     ctx,
 		dir:     dir,
 		home:    home,
-		pipe:    fmt.Sprintf(`\\.\pipe\maota-%d-%d`, os.Getpid(), time.Now().UnixNano()),
+		token:   launchToken(),
 		node:    node,
 		logger:  logger,
 		logPath: logPath,
@@ -79,8 +95,25 @@ func (l *launcher) remember(line string) {
 	if len(l.ring) > ringKeep {
 		l.ring = l.ring[len(l.ring)-ringKeep:]
 	}
+	if strings.HasPrefix(line, webBanner) {
+		fields := strings.Fields(strings.TrimPrefix(line, webBanner))
+		if len(fields) > 0 && (strings.HasPrefix(fields[0], "http://") || strings.HasPrefix(fields[0], "https://")) {
+			l.webURL = strings.TrimRight(fields[0], "/")
+		}
+	}
 	l.mu.Unlock()
 	l.logger.Println(line)
+}
+
+/// The address the window should load, carrying the launch token. Empty until
+/// the host has printed the banner that names its listening URL.
+func (l *launcher) webTarget() string {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	if l.webURL == "" {
+		return ""
+	}
+	return l.webURL + "/?token=" + url.QueryEscape(l.token)
 }
 
 func (l *launcher) tail() string {
@@ -166,7 +199,8 @@ func (l *launcher) frame(attempt int) bool {
 	cmd.Env = append(os.Environ(),
 		"NODE_ENV=production",
 		"MAOTA_HOME="+l.home,
-		"MAOTA_WEB_PIPE="+l.pipe,
+		"MAOTA_WEB_PORT=0",
+		"MAOTA_WEB_TOKEN="+l.token,
 		"PATH="+filepath.Dir(l.node)+string(os.PathListSeparator)+os.Getenv("PATH"),
 	)
 
@@ -232,9 +266,9 @@ func (l *launcher) frame(attempt int) bool {
 
 	deadline := time.Now().Add(readyTimeout)
 	for time.Now().Before(deadline) {
-		if pipeReady(l.pipe) {
+		if target := l.webTarget(); target != "" {
 			l.status("已就绪，正在打开界面…")
-			l.navigate()
+			l.navigate(target)
 			return false
 		}
 		select {
@@ -304,8 +338,8 @@ func (l *launcher) drain(reader io.Reader) {
 	}
 }
 
-func (l *launcher) navigate() {
-	l.exec(fmt.Sprintf("window.maotaShow(%s)", js(desktopURL)))
+func (l *launcher) navigate(target string) {
+	l.exec(fmt.Sprintf("window.maotaShow(%s)", js(target)))
 }
 
 func (l *launcher) stop() {

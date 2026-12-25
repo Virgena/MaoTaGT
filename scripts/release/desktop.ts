@@ -218,8 +218,7 @@ function linkThirdParty(workspace) {
   for (const [name, dir] of closure) {
     if (
       name.startsWith("@maota/") ||
-      name.startsWith("@virgena/") ||
-      name.startsWith("@dsh/")
+      name.startsWith("@virgena/")
     )
       continue;
     const to = join(work, "node_modules", ...name.split("/"));
@@ -288,13 +287,13 @@ function installNode() {
 }
 
 function buildShell() {
+  // The interface is served by the running host from apps/web/dist over
+  // loopback, so the shell executable embeds only its splash page. A missing
+  // dist is still caught here, before staging reports success.
   const ui = join(root, "apps", "web", "dist");
   if (!existsSync(join(ui, "index.html"))) {
     throw new Error("desktop: web dist missing; run `pnpm web:build` first");
   }
-  const embedded = join(root, "apps", "desktop", "bootstrap", "ui");
-  dropTree(embedded);
-  cpSync(ui, embedded, { recursive: true });
   const env = goEnv();
   try {
     const result = spawnSync(
@@ -322,7 +321,7 @@ function buildShell() {
         `desktop: go build exited ${result.status}\n${`${result.stdout ?? ""}${result.stderr ?? ""}`.slice(-6000)}`,
       );
   } finally {
-    dropTree(embedded);
+    dropTree(join(root, "apps", "desktop", "bootstrap", "ui"));
   }
 }
 

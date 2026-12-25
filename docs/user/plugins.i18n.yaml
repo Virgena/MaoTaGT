@@ -1,0 +1,6 @@
+# Bilingual-pair consistency record (docs/i18n.check.ts): the git blob hash of each
+# side as of the last confirmed-consistent state. Both languages carry equal authority;
+# after editing either side, bring the other along and re-record with:
+#   pnpm run i18n:write <x.md>
+plugins.md: dfaae0388aec6a0801deca844291aa284c834584
+plugins.zh.md: 5f7e807d4fdfbe8610d33c0bef7cc175992449d2

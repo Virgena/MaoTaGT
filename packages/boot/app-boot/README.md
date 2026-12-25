@@ -63,6 +63,8 @@ The module never reads a config file: layering (`extends`, later keys winning, t
 
 Four facts bound this module. Resolution is not validation: the kernel's own `--check` is the only thing that says a config is valid. The last kernel fallback is Windows-shaped, hard-coding the `.exe` suffix and the `debug` profile. A plugin is mounted only through a bundle, so adding a package to the repository does not run it until a bundle lists it. And there is no settings or credential layer, because session roots still belong to the session plugin.
 
+Rows carry provenance. A row that another bundle or a patch updates keeps the bundle and root that own it and records the overriding bundle in `overriddenBy`, and an insert that replaces an existing id records the same. `SHIPPED_BUNDLES` names the bundles that ship with MaoTa (`@maota/base` and `@maota/web-bundle`); `resolveBundleRows` also returns `official`, the rows those bundles define on their own. The runtime compares the effective row with the official row and starts the official one when an overriding row fails, which is documented in [Plugins](../../../docs/user/plugins.md).
+
 -----
 
 <a id="further-exploration"></a>

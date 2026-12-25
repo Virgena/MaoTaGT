@@ -70,6 +70,8 @@ The three keys that can drop a skill are the ones that decide what a run is allo
 
 The model calls the `skill` tool with an exact name from the catalog. Before your body is read, the tool checks that the name is real, that the skill is open to the model, and that a conditional skill has actually matched something this session touched. A refusal costs one call and reads no file.
 
+A person can invoke a skill directly. Typing `/name` in the web input (or choosing the skill from the menu) makes the host replace that token, before the turn is sent, with the same `<skill_content>` block the model tool returns. A conditional skill is offered in the menu and can be loaded this way before any touched path matches; a skill with `user-invocable: false` is left as typed and never expanded.
+
 The answer is the body wrapped in a `<skill_content>` block, followed by one line naming the folder the skill lives in. That line is the point of `references/`, `scripts/` and `assets/`: the model reads them with the ordinary file tools, only when the task needs them.
 
 A body may ask for values with `$ARGUMENTS` (the whole argument object) and `${key}` (one value from it). A placeholder the call did not fill is left exactly as you wrote it.
@@ -90,7 +92,7 @@ Four keys are about the run rather than about the text.
 <a id="for-people"></a>
 ## For people
 
-A skill that is `user-invocable` and open to the model appears in a menu in the web input box. Choosing it inserts a removable skill block at the caret inside the message rather than expanding the body; the block can be moved anywhere in the text, and when sent it becomes `/<name>` at that position, so the instruction you send is still one you can edit, and a user chat bubble draws that token back as a skill block.
+A skill that is `user-invocable` and open to the model appears in a menu in the web input box, conditional skills included. Choosing it inserts a removable skill block at the caret inside the message rather than expanding the body; the block can be moved anywhere in the text, and when sent it becomes `/<name>` at that position, so the instruction you send is still one you can edit, and a user chat bubble draws that token back as a skill block. The host expands `/<name>` into the skill body as the message is sent.
 
 The sidebar has a read-only page listing every skill: its name, description, when-to-use line, source, the provider that served it, whether it is conditional, and the keys it declares about the run. It does not preview the body.
 

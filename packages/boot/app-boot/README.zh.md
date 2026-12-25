@@ -63,6 +63,8 @@ const bin = resolveKernelBin({ explicit: flagValue });
 
 四条事实界定了这个模块。解析不等于校验：只有内核自己的 `--check` 能说一份配置有效。最后一条内核回退是 Windows 形状的，硬编码了 `.exe` 后缀与 `debug` profile。插件只能经 bundle 挂载，所以把一个包加进仓库并不会运行它，除非某个 bundle 列出它。没有设置层与凭据层，因为会话根仍然属于 session 插件。
 
+行带着来源信息。被另一个组合包或补丁更新的行保留拥有它的组合包与根，并把覆盖它的组合包记在 `overriddenBy` 里；替换已存在 id 的 insert 也会记下同一个名字。`SHIPPED_BUNDLES` 点名随 MaoTa 发出的组合包（`@maota/base` 与 `@maota/web-bundle`）；`resolveBundleRows` 还会返回 `official`，也就是这些组合包自己定义的行。运行时会拿生效行与官方行比较，覆盖行失败时启动官方行，规则写在[插件](../../../docs/user/plugins.zh.md)里。
+
 -----
 
 <a id="further-exploration"></a>

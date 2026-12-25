@@ -95,7 +95,10 @@ func (a *App) pickWorkspace(params string) string {
 }
 
 func (a *App) watchEvents() {
-	if a.launcher == nil {
+	// The desktop window loads the web interface from the host's loopback
+	// address, so its events arrive on the page's own event stream. Without a
+	// pipe there is nothing to forward into Wails events.
+	if a.launcher == nil || a.launcher.pipe == "" {
 		return
 	}
 	for {

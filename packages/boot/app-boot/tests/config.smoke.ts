@@ -142,13 +142,14 @@ assert.deepEqual(configured.rows, [{ id: "tools", name: "@maota/tools", bundle: 
 const updated = applyPluginPatches(configured.rows, [{ id: "tools", config: { mode: "strict" }, disabled: false }], "extra", "C:\\extra");
 assert.deepEqual(updated.warnings, []);
 assert.deepEqual(updated.rows, [
-  { id: "tools", name: "@maota/tools", config: { mode: "strict" }, disabled: false, bundle: "base", root: "C:\\base" },
+  { id: "tools", name: "@maota/tools", config: { mode: "strict" }, disabled: false, bundle: "base", root: "C:\\base", overriddenBy: "extra" },
 ]);
 assert.match(applyPluginPatches(configured.rows, [{ id: "missing", disabled: true }], "extra", "C:\\extra").warnings[0] ?? "", /does not exist/);
 assert.match(applyPluginPatches(configured.rows, [{ id: "tools", name: "@maota/other" }], "extra", "C:\\extra").warnings[0] ?? "", /expects/);
 const duplicate = applyPluginPatches(configured.rows, [{ insert: [{ id: "tools", name: "@maota/other" }] }], "extra", "C:\\extra");
 assert.equal(duplicate.rows[0]?.name, "@maota/other", "a duplicate insert replaces the earlier row");
 assert.equal(duplicate.rows[0]?.bundle, "extra");
+assert.equal(duplicate.rows[0]?.overriddenBy, "extra", "a replacing insert names the overriding bundle");
 
 const scratch = mkdtempSync(join(tmpdir(), "maota-bundles-"));
 function writeJson(path: string, value: unknown): void {

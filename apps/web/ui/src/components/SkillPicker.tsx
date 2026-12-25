@@ -33,7 +33,7 @@ export function SkillPicker({
     if (!open) return;
     let live = true;
     setLoading(true);
-    call<{ skills?: SkillSummary[] }>("skills.list", { cwd })
+    call<{ skills?: SkillSummary[] }>("skills.list", { cwd, explicit: true })
       .then((reply) => {
         if (!live) return;
         setSkills(reply.skills ?? []);

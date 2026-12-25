@@ -68,6 +68,7 @@ export interface ReconcileResult {
   changed: string[];
   removed: string[];
   rolledBack: string[];
+  fellBack: string[];
   failed: string[];
 }
 
@@ -142,23 +143,29 @@ export class Registry {
   }
 
   async boot(): Promise<void> {
-    for (const row of this.rows) {
+    for (const row of [...this.rows]) {
       if (row.disabled) {
         this.states.set(row.id, "disabled");
         continue;
       }
-      await this.loadRow(row);
+      if (!(await this.loadRow(row)) && row.fallback !== undefined) {
+        await this.standIn(row, "boot", this.errors.get(row.id) ?? "failed to load", false);
+      }
     }
     this.publishStatus();
-    for (const row of this.startOrder()) await this.startRow(row, "boot");
+    for (const row of this.startOrder()) {
+      if (!(await this.startRow(row, "boot")) && row.fallback !== undefined) {
+        await this.standIn(row, "boot", this.errors.get(row.id) ?? "failed to start", true);
+      }
+    }
     this.snapshot();
     this.publishStatus();
   }
 
-  private async loadRow(row: Row): Promise<void> {
+  private async loadRow(row: Row): Promise<boolean> {
     if (row.entry === "") {
       this.markFailed(row, "the entry does not resolve");
-      return;
+      return false;
     }
     this.states.set(row.id, "starting");
     this.errors.delete(row.id);
@@ -185,12 +192,14 @@ export class Registry {
         const service = String(registration.service ?? "");
         if (service !== "") this.routes.set(`${row.id}\u0000${service}`, String(registration.capability ?? ""));
       }
+      return true;
     } catch (error) {
       this.markFailed(row, messageOf(error));
+      return false;
     }
   }
 
-  private async startRow(row: Row, trigger: string): Promise<void> {
+  private async startRow(row: Row, trigger: string): Promise<boolean> {
     try {
       await this.host.request("start", { capabilities: this.tableJson() }, row.id);
       this.states.set(row.id, "running");
@@ -203,9 +212,56 @@ export class Registry {
         command: process.execPath,
         args: [row.entry],
       });
+      return true;
     } catch (error) {
       this.markFailed(row, messageOf(error));
+      return false;
     }
+  }
+
+  /// The official row a failed override falls back to, if it is distinct and
+  /// enabled. A fallback that is disabled would leave nothing to run, so the
+  /// override failure stands.
+  private fallbackRow(row: Row): Row | null {
+    const fallback = row.fallback;
+    if (fallback === undefined || fallback.disabled || fallback.entry === "") return null;
+    if (
+      fallback.name === row.name &&
+      fallback.entry === row.entry &&
+      sameValue(fallback.config, row.config)
+    ) {
+      return null;
+    }
+    return { id: row.id, name: fallback.name, disabled: false, config: fallback.config, entry: fallback.entry };
+  }
+
+  private replaceRow(row: Row): void {
+    this.rows = this.rows.map((candidate) => (candidate.id === row.id ? row : candidate));
+  }
+
+  /// Unloads the failed row and starts the official row in its place. The
+  /// kernel hears `kernel.plugin.fallback` so a person can see the override
+  /// did not take. Returns whether the official row came up.
+  private async standIn(row: Row, trigger: string, reason: string, start: boolean): Promise<boolean> {
+    const fallback = this.fallbackRow(row);
+    if (fallback === null) return false;
+    process.stderr.write(`runtime: ${row.id} failed (${reason}); falling back to ${fallback.name}\n`);
+    await this.dropRow(row.id, "fallback");
+    this.replaceRow(fallback);
+    if (!(await this.loadRow(fallback))) return false;
+    if (start && this.states.get(fallback.id) === "starting") {
+      if (!(await this.startRow(fallback, trigger))) return false;
+    }
+    const settled = start ? this.states.get(fallback.id) === "running" : this.states.get(fallback.id) === "starting";
+    if (!settled) return false;
+    this.publish("kernel.plugin.fallback", {
+      plugin: row.id,
+      trigger,
+      reason,
+      from: row.name,
+      to: fallback.name,
+    });
+    return true;
   }
 
   private markFailed(row: Row, message: string): void {
@@ -569,6 +625,7 @@ export class Registry {
       changed: changed.map((row) => row.id),
       removed: removed.map((row) => row.id),
       rolledBack: [],
+      fellBack: [],
       failed: [],
     };
     if (added.length === 0 && changed.length === 0 && removed.length === 0) {
@@ -619,8 +676,24 @@ export class Registry {
         result.failed.push(old.id);
       }
     }
+    for (const row of [...added, ...changed]) {
+      if (row.disabled || row.fallback === undefined) continue;
+      const state = this.states.get(row.id);
+      if (state !== "failed") continue;
+      const reason = this.errors.get(row.id) ?? "failed to load";
+      if (await this.standIn(row, "config", reason, true)) {
+        result.fellBack.push(row.id);
+        const failedAt = result.failed.indexOf(row.id);
+        if (failedAt >= 0) result.failed.splice(failedAt, 1);
+      }
+    }
     for (const row of added) {
-      if (!row.disabled && this.states.get(row.id) !== "running" && !result.failed.includes(row.id)) {
+      if (
+        !row.disabled &&
+        this.states.get(row.id) !== "running" &&
+        !result.failed.includes(row.id) &&
+        !result.fellBack.includes(row.id)
+      ) {
         result.failed.push(row.id);
       }
     }
@@ -642,6 +715,11 @@ export class Registry {
     if (this.states.get(plugin) === "starting") await this.startRow(row, reason);
     if (this.states.get(plugin) !== "running") {
       const message = this.errors.get(plugin) ?? "the plugin did not start";
+      if (row.fallback !== undefined && (await this.standIn(row, reason, message, true))) {
+        this.snapshot();
+        this.publishStatus();
+        return;
+      }
       this.snapshot();
       this.publishStatus();
       throw new Error(`restart ${plugin} failed: ${message}`);

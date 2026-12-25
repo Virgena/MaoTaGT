@@ -55,11 +55,21 @@ export type PluginPatch = PluginPatchInsert | PluginPatchUpdate;
 export interface BundlePluginRow extends PluginRow {
   bundle: string;
   root: string;
+  /// The bundle that last overrode a row it does not own, when one did.
+  overriddenBy?: string;
 }
+
+/// The bundles that ship with MaoTa. A row these bundles define is the official
+/// row: when another bundle or the machine layer overrides it and the
+/// replacement cannot start, the runtime falls back to this one.
+export const SHIPPED_BUNDLES: readonly string[] = ["@maota/base", "@maota/web-bundle"];
 
 export interface BundleRows {
   rows: BundlePluginRow[];
   warnings: string[];
+  /// The rows the shipped bundles alone define, before any third-party bundle
+  /// or machine layer had its say.
+  official?: BundlePluginRow[];
 }
 
 export interface ProfileTemplate {
@@ -286,7 +296,9 @@ export function applyPluginPatches(
           index.set(row.id, result.length);
           result.push(owned);
         } else {
-          result[existing] = owned;
+          const previous = result[existing]!;
+          result[existing] =
+            previous.bundle === bundle ? owned : { ...owned, overriddenBy: bundle };
         }
       }
       continue;
@@ -304,6 +316,7 @@ export function applyPluginPatches(
     }
     result[at] = {
       ...target,
+      ...(target.bundle === bundle ? {} : { overriddenBy: bundle }),
       ...(patch.disabled === undefined ? {} : { disabled: patch.disabled }),
       ...(patch.config === undefined ? {} : { config: patch.config }),
     };
@@ -318,13 +331,17 @@ export async function resolveBundleRows(
 ): Promise<BundleRows> {
   const loaded = await loadBundles(bundles, installAnchor, profileDirPath);
   let rows: BundlePluginRow[] = [];
+  let official: BundlePluginRow[] = [];
   const warnings = [...loaded.warnings];
   for (const layer of loaded.layers) {
     const applied = applyPluginPatches(rows, layer.patches, layer.name, layer.root);
     rows = applied.rows;
     warnings.push(...applied.warnings);
+    if (SHIPPED_BUNDLES.includes(layer.name)) {
+      official = applyPluginPatches(official, layer.patches, layer.name, layer.root).rows;
+    }
   }
-  return { rows, warnings };
+  return { rows, warnings, official };
 }
 
 export async function resolvedRowsOfBundles(

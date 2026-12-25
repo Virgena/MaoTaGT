@@ -8,12 +8,22 @@ import { dirname, resolve } from "node:path";
 import { bundlesOfProfile, entryOf, resolveBundleRows } from "@maota/app-boot";
 import { parse } from "smol-toml";
 
+export interface RowFallback {
+  name: string;
+  entry: string;
+  disabled: boolean;
+  config: Record<string, unknown>;
+}
+
 export interface Row {
   id: string;
   name: string;
   disabled: boolean;
   config: Record<string, unknown>;
   entry: string;
+  /// The official row, when an override replaced it: the Runtime starts this
+  /// one if the overriding row cannot load or start.
+  fallback?: RowFallback;
 }
 
 /// How often this Runtime may restart the Plugin Process, and inside which
@@ -87,6 +97,33 @@ export function limitsFrom(configPath: string): Limits {
   return { restarts, windowMs };
 }
 
+function sameValue(left: unknown, right: unknown): boolean {
+  if (left === right) return true;
+  if (Array.isArray(left) || Array.isArray(right)) {
+    if (!Array.isArray(left) || !Array.isArray(right) || left.length !== right.length) return false;
+    return left.every((item, index) => sameValue(item, right[index]));
+  }
+  if (typeof left !== "object" || left === null || typeof right !== "object" || right === null) return false;
+  const a = left as Record<string, unknown>;
+  const b = right as Record<string, unknown>;
+  const keys = new Set([...Object.keys(a), ...Object.keys(b)]);
+  for (const key of keys) {
+    if (!sameValue(a[key], b[key])) return false;
+  }
+  return true;
+}
+
+function entryFor(name: string, root: string): string {
+  try {
+    return entryOf(name, root);
+  } catch (error) {
+    process.stderr.write(
+      `runtime: ${name} does not resolve: ${error instanceof Error ? error.message : String(error)}\n`,
+    );
+    return "";
+  }
+}
+
 export async function discover(
   profileDir: string,
   installAnchor: string,
@@ -97,22 +134,33 @@ export async function discover(
   const resolved = await resolveBundleRows(bundles, installAnchor, profileDir);
   for (const warning of resolved.warnings) process.stderr.write(`runtime: skipped ${warning}\n`);
   const machine = overrides(configPath);
+  const official = new Map((resolved.official ?? []).map((row) => [row.id, row]));
   const rows: Row[] = [];
   for (const row of resolved.rows) {
     const override = machine.get(row.id);
     const config = merge(row.config ?? {}, override?.config ?? {});
     const disabled = override?.disabled ?? row.disabled === true;
-    let entry = "";
-    try {
-      entry = entryOf(row.name, row.root);
-    } catch (error) {
-      process.stderr.write(
-        `runtime: ${row.id} names ${row.name}, which does not resolve: ${
-          error instanceof Error ? error.message : String(error)
-        }\n`,
-      );
+    const entry = entryFor(row.name, row.root);
+    let fallback: RowFallback | undefined;
+    const shipped = official.get(row.id);
+    if (shipped !== undefined) {
+      const shippedConfig = shipped.config ?? {};
+      const shippedDisabled = shipped.disabled === true;
+      if (shipped.name !== row.name || shippedDisabled !== disabled || !sameValue(shippedConfig, config)) {
+        const shippedEntry = entryFor(shipped.name, shipped.root);
+        if (shippedEntry !== "") {
+          fallback = { name: shipped.name, entry: shippedEntry, disabled: shippedDisabled, config: shippedConfig };
+        }
+      }
     }
-    rows.push({ id: row.id, name: row.name, disabled, config, entry });
+    rows.push({
+      id: row.id,
+      name: row.name,
+      disabled,
+      config,
+      entry,
+      ...(fallback === undefined ? {} : { fallback }),
+    });
   }
   return rows;
 }

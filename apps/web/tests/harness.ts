@@ -43,6 +43,7 @@ const PLUGINS: Array<[string, string]> = [
   ["system-prompt", "packages/agent/system-prompt/src/index.ts"],
   ["agent-core", "packages/agent/agent-core/src/index.ts"],
   ["web", "apps/web/src/index.ts"],
+  ["ui-demo", "apps/web/tests/ui-fixture.ts"],
 ];
 
 export const home = mkdtempSync(join(tmpdir(), "maota-web-"));

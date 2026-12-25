@@ -8,7 +8,7 @@ MaoTaAgent is a fully plugin-based proxy framework; please read [@docs/architect
 - `apps/web/`: the web plugin: one HTTP server for both the UI and the host RPC. The UI is `apps/web/ui/`; the component library `MaoTaUI` is an out-of-tree link package.
 - `packages/boot/app-boot/`, `packages/boot/host/`: launch glue: which config file and kernel binary one launch uses, and the Node host that drives the kernel over stdio.
 - `packages/`, `apps/`: pnpm workspace packages, each with a `package.json` and a `src/index.ts`. `pnpm build` (tsdown) writes `lib/index.js`, which is what the manifest points at and what a kernel spawns; `lib/` is not committed. A plugin is a package a profile's bundles list by name: each row resolves from the dependency tree of the bundle that owns it, and never imports it. Two plugins sit one level deeper: `packages/agent/agent-core/` and `packages/boot/hmr/`.
-- Bundle and DSH alignment rules: [.agents/skills/maota-dsh-bundle/SKILL.md](.agents/skills/maota-dsh-bundle/SKILL.md).
+- Bundle rules: [.agents/skills/maota-bundle/SKILL.md](.agents/skills/maota-bundle/SKILL.md).
 - `packages/bundle/`: the bundles. Each holds the plugin rows one profile mounts, listed by package name, and declares those row packages as dependencies so the profile is installed from the bundle rather than the repository root.
 - `scripts/`: repository-level tooling. `scripts/check.ts` is the check runner `pnpm check` calls; `scripts/tests/` holds the smoke tests that need a real kernel binary.
 - `docs/`: architecture, conventions, defensive patterns, and the bilingual-pair checker.

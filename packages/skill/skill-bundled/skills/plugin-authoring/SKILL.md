@@ -65,11 +65,40 @@ runPlugin(definition);
 - Reach another plugin only through `ctx.channel.call`, `ctx.channel.stream`, or
   `ctx.channel.publish`. Never import another plugin's module.
 
+## Interface contributions
+
+A plugin adds interface content by declaring a `ui.<name>` capability and
+registering it with the `web` service:
+
+```
+provides: ["ui.thing"]
+injects: [{ capability: "web" }]
+registrations: [{ service: "web", capability: "ui.thing" }]
+methods: {
+  describe() { return { slot: "composer.tools", id: "thing", order: 10, script: "export default function mount(el, api) {}" }; },
+  call(params) { return {}; },
+}
+```
+
+Slots are `composer.card` (single), `composer.tools` (list, the `+` button is
+`skill-picker`) and `composer.actions` (list: `git`, `context`, `send`). Lower
+`priority` wins; an entry with the same id replaces that cell, and a failing
+entry falls back to the official occupant. The full contract is in
+`docs/user/plugins.md`.
+
+## Hot lifecycle and overrides
+
+The runtime reconciles added, changed and removed rows while the app runs. A
+changed row that fails rolls back; an overriding row that fails falls back to
+the official row from `@maota/base` or `@maota/web-bundle` and publishes
+`kernel.plugin.fallback`. `pnpm run i18n:write <x.md>` records the bilingual
+pair after any README or user doc edit.
+
 ## Wiring it in
 
-Add a row to `packages/bundle/base/src/rows.ts` in the position its dependencies
-demand, and add the package to the root `package.json` devDependencies so the
-profile links it. Then run:
+Add a row to the owning bundle's `patch.toml` (for example
+`packages/bundle/base/patch.toml`) and declare the package as a dependency of
+that bundle. Then run:
 
 ```
 pnpm check:plugins     # every row starts and reports its capabilities

@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 
 import { CallError, type Channel, type InboundStream } from "@maota/plugin-kit";
+import { renderSkillContent, type SkillDefinition } from "@maota/skill";
 
 import { defaultProjectDir } from "./dirs.ts";
 import type {
@@ -44,6 +45,69 @@ export interface Bridge {
   onEvent(listener: (event: HostEvent) => void): () => void;
   open(): Promise<void>;
   close(): void;
+}
+
+/// A person typing `/name` (or picking a skill from the web menu) names a
+/// skill directly. The skill's body replaces the token before the turn is
+/// sent, the same block the model tool returns, so a conditional skill can
+/// still be invoked by hand and a skill that is closed to the user is left
+/// exactly as typed.
+export async function expandUserSkills(channel: Channel, input: string, cwd: string): Promise<string> {
+  const pattern = /(^|\s)\/([a-z0-9]+(?:-[a-z0-9]+)*)(?=$|[\s.,;:!?])/g;
+  const names = new Set<string>();
+  for (const match of input.matchAll(pattern)) {
+    const name = match[2];
+    if (name !== undefined) names.add(name);
+  }
+  if (names.size === 0) return input;
+  let listed: unknown;
+  try {
+    listed = await channel.call("skill", "list", { cwd, touched: [], explicit: true });
+  } catch {
+    return input;
+  }
+  const skills = Array.isArray((listed as { skills?: unknown } | null)?.skills)
+    ? ((listed as { skills: Array<{ name?: unknown; invocation?: { userInvocable?: unknown } }> }).skills)
+    : [];
+  const blocks = new Map<string, string>();
+  for (const name of names) {
+    const summary = skills.find((skill) => skill.name === name);
+    if (summary === undefined || summary.invocation?.userInvocable !== true) continue;
+    try {
+      const reply = (await channel.call("skill", "load", {
+        name,
+        cwd,
+        touched: [],
+        explicit: true,
+      })) as { skill?: Partial<SkillDefinition> & { content?: unknown } } | null;
+      const skill = reply?.skill;
+      if (skill === null || skill === undefined || typeof skill.content !== "string") continue;
+      if (typeof skill.name !== "string" || typeof skill.description !== "string" || typeof skill.source !== "string") {
+        continue;
+      }
+      blocks.set(
+        name,
+        renderSkillContent({
+          name: skill.name,
+          description: skill.description,
+          source: skill.source,
+          provider: typeof skill.provider === "string" ? skill.provider : "",
+          invocation: skill.invocation ?? { modelInvocable: true, userInvocable: true },
+          active: true,
+          content: skill.content,
+          ...(skill.resourceBase === undefined ? {} : { resourceBase: skill.resourceBase }),
+        }),
+      );
+    } catch {
+      // The token stays as typed, so the message is still sent as written.
+    }
+  }
+  if (blocks.size === 0) return input;
+  return input.replace(pattern, (whole, lead: string, name: string) => {
+    const block = blocks.get(name);
+    if (block === undefined) return whole;
+    return `${lead}${block}`;
+  });
 }
 
 export function createBridge(channel: Channel, capabilities: Record<string, unknown>): Bridge {
@@ -245,8 +309,8 @@ export function createBridge(channel: Channel, capabilities: Record<string, unkn
   async function send(params: Record<string, unknown>): Promise<{ turn_id: string }> {
     const session_id = typeof params.session_id === "string" ? params.session_id : "";
     if (session_id === "") throw new CallError(-32602, "chat.send: session_id is required");
-    const input = typeof params.input === "string" ? params.input : "";
-    if (input.trim() === "") throw new CallError(-32602, "chat.send: input is empty");
+    const requested = typeof params.input === "string" ? params.input : "";
+    if (requested.trim() === "") throw new CallError(-32602, "chat.send: input is empty");
 
     const running = busy(session_id);
     if (running) {
@@ -256,13 +320,15 @@ export function createBridge(channel: Channel, capabilities: Record<string, unkn
       );
     }
 
+    const cwd = typeof params.cwd === "string" ? params.cwd : "";
+    const input = await expandUserSkills(channel, requested, cwd);
     const turn_id = randomUUID();
     const turn: Turn = { session_id, abort: new AbortController(), stream: null, cancelled: false };
     turns.set(turn_id, turn);
     emit({ event: "turn.start", turn_id, session_id });
     void run(turn_id, turn, {
       session_id,
-      cwd: typeof params.cwd === "string" ? params.cwd : "",
+      cwd,
       input,
       thinking: typeof params.thinking === "string" && params.thinking !== "" ? params.thinking : "off",
       ...(params.route !== null && typeof params.route === "object" && !Array.isArray(params.route) ? { route: params.route } : {}),
@@ -442,7 +508,17 @@ export function createBridge(channel: Channel, capabilities: Record<string, unkn
             base: params.base,
           }) as GitWorktreeView;
         case "skills.list":
-          return await channel.call("skill", "list", { cwd: cwdOf(params) });
+          return await channel.call("skill", "list", {
+            cwd: cwdOf(params),
+            ...(params.explicit === true ? { explicit: true } : {}),
+          });
+        case "skills.load":
+          return await channel.call("skill", "load", {
+            name: typeof params.name === "string" ? params.name : "",
+            cwd: cwdOf(params),
+            touched: [],
+            explicit: true,
+          });
         case "settings.set_key":
           return await channel.call("api", "key_set", {
             api_key: typeof params.api_key === "string" ? params.api_key : "",
@@ -537,8 +613,12 @@ export function createBridge(channel: Channel, capabilities: Record<string, unkn
     async open(): Promise<void> {
       try {
         subscription = await channel.subscribe(
-          ["permission.requested", "permission.settled", "agent.subagent.*", "agent.compact.*", "jobs.registered", "jobs.progress", "jobs.settled", "jobs.removed", "agent.turn.*", "session.saved", "settings.changed", "workspace.changed", "kernel.host.status"],
+          ["permission.requested", "permission.settled", "agent.subagent.*", "agent.compact.*", "jobs.registered", "jobs.progress", "jobs.settled", "jobs.removed", "agent.turn.*", "session.saved", "settings.changed", "workspace.changed", "kernel.host.status", "kernel.plugin.started", "kernel.plugin.stopped", "kernel.plugin.fallback", "kernel.plugin.rolled_back"],
           (topic, _seq, payload) => {
+            if (topic.startsWith("kernel.plugin.")) {
+              emit({ event: "ui.changed" });
+              return;
+            }
             if (topic === "kernel.host.status") return emit(forwardHost(payload));
             if (topic === "session.saved") {
               const saved = (payload ?? {}) as Record<string, unknown>;

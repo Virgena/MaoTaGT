@@ -21,6 +21,40 @@ export class CallFailed extends Error {
   }
 }
 
+/// A desktop launch opens the page with `?token=...`; the token is kept for
+/// the page's lifetime (and in session storage) so every RPC and event stream
+/// carries it. A plain `maota serve` has no token and sends plain paths.
+let cachedToken: string | null = null;
+
+function webToken(): string {
+  if (cachedToken !== null) return cachedToken;
+  let token = "";
+  const scope = globalThis as unknown as {
+    location?: { href?: string };
+    sessionStorage?: { getItem(key: string): string | null; setItem(key: string, value: string): void };
+  };
+  try {
+    const href = scope.location?.href ?? "";
+    const fromQuery = href === "" ? "" : new URL(href).searchParams.get("token") ?? "";
+    if (fromQuery !== "") {
+      token = fromQuery;
+      scope.sessionStorage?.setItem("maota.web.token", fromQuery);
+    } else {
+      token = scope.sessionStorage?.getItem("maota.web.token") ?? "";
+    }
+  } catch {
+    token = "";
+  }
+  cachedToken = token;
+  return token;
+}
+
+function withToken(path: string): string {
+  const token = webToken();
+  if (token === "") return path;
+  return `${path}${path.includes("?") ? "&" : "?"}token=${encodeURIComponent(token)}`;
+}
+
 export async function call<T>(method: string, params: Record<string, unknown> = {}): Promise<T> {
   const desktop = desktopBridge();
   if (desktop !== null) {
@@ -33,7 +67,7 @@ export async function call<T>(method: string, params: Record<string, unknown> = 
     if (payload.error) throw new CallFailed(payload.error.code, payload.error.message);
     return payload.result as T;
   }
-  const response = await fetch("/rpc", {
+  const response = await fetch(withToken("/rpc"), {
     method: "POST",
     headers: { "content-type": "application/json" },
     body: JSON.stringify({ method, params }),
@@ -88,7 +122,7 @@ export function subscribe(onEvent: (event: HostEvent) => void, onReconnect: () =
       offStream();
     };
   }
-  const source = new EventSource("/events");
+  const source = new EventSource(withToken("/events"));
   let opened = false;
   source.onopen = () => {
     if (opened) onReconnect();

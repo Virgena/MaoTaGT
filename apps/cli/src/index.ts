@@ -101,8 +101,10 @@ const kernel = await boot(config, {
     const message = String(line.message ?? "");
     if (level === "debug") return;
     // `serve` keeps the terminal quiet, except for the one line that says what
-    // this launch actually started.
-    if (serve && level === "info" && !message.startsWith("boot: ")) return;
+    // this launch actually started and any error or warning a plugin reported
+    // (the runtime relays those under an info line, so the message is checked
+    // rather than the level).
+    if (serve && level === "info" && !message.startsWith("boot: ") && !/\b(?:error|warn):\s/.test(message)) return;
     console.error(`${serve ? "MaoTa" : "[kernel]"}: ${message || JSON.stringify(line)}`);
   },
 }).catch((error: unknown) => {

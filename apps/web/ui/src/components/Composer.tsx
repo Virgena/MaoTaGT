@@ -1,24 +1,20 @@
+/// The composer host. Every visible part is a slot occupant: the official card,
+/// the `+` skill picker in the tools row, and the git, context and send actions
+/// on the right. A plugin can add entries (for example a search switch to the
+/// right of `+`) or override an official entry; a failing override falls back to
+/// the official occupant.
+
 import { useRef, useState } from "react";
 
 import { useT } from "../lib/i18n.ts";
 import type { AppInfo, ContextView } from "../lib/rpc.ts";
+import { registerOfficial, SlotList, SlotSingle } from "../lib/slots.tsx";
 import { ComposerEditor, type ComposerEditorHandle } from "./ComposerEditor.tsx";
 import { ContextMeter } from "./ContextMeter.tsx";
 import { GitControls } from "./GitControls.tsx";
 import { SkillPicker } from "./SkillPicker.tsx";
 
-export function Composer({
-  info,
-  cwd,
-  running,
-  blocked,
-  context,
-  inConversation,
-  onOpenWorktree,
-  onCompact,
-  onSend,
-  onCancel,
-}: {
+export interface ComposerProps {
   info: AppInfo | null;
   cwd: string;
   running: boolean;
@@ -29,7 +25,12 @@ export function Composer({
   onCompact: () => void;
   onSend: (text: string) => void;
   onCancel: () => void;
-}) {
+}
+
+type SlotProps = Record<string, unknown>;
+
+function ComposerCard(props: ComposerProps) {
+  const { info, cwd, running, blocked, context, inConversation, onOpenWorktree, onCompact, onSend, onCancel } = props;
   const t = useT();
   const hasModel = (info?.models?.models ?? []).some((model) =>
     model.enabled && (info?.models?.providers.find((item) => item.id === model.provider)?.enabled ?? true));
@@ -61,29 +62,110 @@ export function Composer({
         />
         <div className="composer-toolbar">
           <div className="composer-tools">
-            <SkillPicker cwd={cwd} disabled={blocked || info?.capabilities?.skill === undefined} onPick={attach} />
+            <SlotList
+              name="composer.tools"
+              props={{
+                cwd,
+                disabled: blocked || info?.capabilities?.skill === undefined,
+                onPick: attach,
+              }}
+            />
           </div>
           <div className="composer-actions">
-            <GitControls cwd={cwd} enabled={info?.capabilities?.git !== undefined} onOpenWorktree={onOpenWorktree} />
-            {context === null ? null : <ContextMeter context={context} running={running} onCompact={onCompact} />}
-            {running ? (
-              <mao-button className="composer-send" aria-label={t("stop")} onClick={onCancel}>
-                <mao-icon name="square" size={12} />
-              </mao-button>
-            ) : (
-              <mao-button
-                className="composer-send"
-                color="primary"
-                aria-label={t("send")}
-                disabled={blocked || !hasModel || empty}
-                onClick={submit}
-              >
-                <mao-icon name="arrow-up" size={16} />
-              </mao-button>
-            )}
+            <SlotList
+              name="composer.actions"
+              props={{
+                cwd,
+                gitEnabled: info?.capabilities?.git !== undefined,
+                context,
+                running,
+                hasModel,
+                blocked,
+                empty,
+                onOpenWorktree,
+                onCompact,
+                onSubmit: submit,
+                onCancel,
+              }}
+            />
           </div>
         </div>
       </div>
     </div>
   );
+}
+
+function OfficialSend(props: SlotProps) {
+  const t = useT();
+  const running = props.running === true;
+  if (running) {
+    return (
+      <mao-button className="composer-send" aria-label={t("stop")} onClick={props.onCancel as () => void}>
+        <mao-icon name="square" size={12} />
+      </mao-button>
+    );
+  }
+  return (
+    <mao-button
+      className="composer-send"
+      color="primary"
+      aria-label={t("send")}
+      disabled={props.blocked === true || props.hasModel !== true || props.empty !== false}
+      onClick={props.onSubmit as () => void}
+    >
+      <mao-icon name="arrow-up" size={16} />
+    </mao-button>
+  );
+}
+
+registerOfficial("composer.card", {
+  id: "official",
+  render: (props) => <ComposerCard {...(props as unknown as ComposerProps)} />,
+});
+
+registerOfficial("composer.tools", {
+  id: "skill-picker",
+  order: 0,
+  render: (props) => (
+    <SkillPicker
+      cwd={typeof props.cwd === "string" ? props.cwd : ""}
+      disabled={props.disabled === true}
+      onPick={props.onPick as (name: string) => void}
+    />
+  ),
+});
+
+registerOfficial("composer.actions", {
+  id: "git",
+  order: 10,
+  render: (props) => (
+    <GitControls
+      cwd={typeof props.cwd === "string" ? props.cwd : ""}
+      enabled={props.gitEnabled === true}
+      onOpenWorktree={props.onOpenWorktree as (path: string) => Promise<void>}
+    />
+  ),
+});
+
+registerOfficial("composer.actions", {
+  id: "context",
+  order: 20,
+  render: (props) =>
+    props.context === null || props.context === undefined ? null : (
+      <ContextMeter
+        context={props.context as ContextView}
+        running={props.running === true}
+        onCompact={props.onCompact as () => void}
+      />
+    ),
+});
+
+registerOfficial("composer.actions", {
+  id: "send",
+  order: 30,
+  render: (props) => <OfficialSend {...props} />,
+});
+
+export function Composer(props: ComposerProps) {
+  return <SlotSingle name="composer.card" props={props as unknown as SlotProps} />;
 }
