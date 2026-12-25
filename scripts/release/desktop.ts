@@ -17,6 +17,7 @@ import {
   writeFileSync,
 } from "node:fs";
 import { basename, dirname, join, relative, resolve } from "node:path";
+import { failure, line, status } from "../status.ts";
 import { sign } from "./sign.ts";
 
 const root = join(import.meta.dirname, "..", "..");
@@ -35,7 +36,6 @@ const skipDirs = new Set([
   ".cache",
   "tmp",
 ]);
-const log = (message) => process.stdout.write(`${message}\n`);
 
 function goBinary() {
   const candidates = [
@@ -314,11 +314,13 @@ function buildShell() {
         cwd: join(root, "apps", "desktop"),
         env,
         encoding: "utf8",
-        stdio: "inherit",
+        maxBuffer: 64 * 1024 * 1024,
       },
     );
     if ((result.status ?? 1) !== 0)
-      throw new Error(`desktop: go build exited ${result.status}`);
+      throw new Error(
+        `desktop: go build exited ${result.status}\n${`${result.stdout ?? ""}${result.stderr ?? ""}`.slice(-6000)}`,
+      );
   } finally {
     dropTree(embedded);
   }
@@ -368,7 +370,7 @@ function ensureResources() {
     readFileSync(stamp, "utf8").trim() === version
   )
     return;
-  log("  generate windows resources");
+  line("Building", "windows resources");
   const versioninfo = stampedVersioninfo();
   const result = spawnSync(
     goBinary(),
@@ -383,10 +385,17 @@ function ensureResources() {
       "rsrc_windows_amd64.syso",
       versioninfo,
     ],
-    { cwd: dir, env: goEnv(), encoding: "utf8", stdio: "inherit" },
+    {
+      cwd: dir,
+      env: goEnv(),
+      encoding: "utf8",
+      maxBuffer: 64 * 1024 * 1024,
+    },
   );
   if ((result.status ?? 1) !== 0)
-    throw new Error(`desktop: windows resources exited ${result.status}`);
+    throw new Error(
+      `desktop: windows resources exited ${result.status}\n${`${result.stdout ?? ""}${result.stderr ?? ""}`.slice(-6000)}`,
+    );
   writeFileSync(stamp, `${version}\n`);
 }
 
@@ -479,37 +488,45 @@ function sevenZip() {
   return { target, name };
 }
 
-main();
-
 function main() {
-  log(`desktop: staging ${version}`);
+  const started = Date.now();
+  line("Staging", `MaoTaGT ${version}`);
   dropTree(work);
 
-  log("  copy sources");
+  line("Copying", "sources");
   stageSources();
 
-  log("  copy workspace packages");
+  line("Copying", "workspace packages");
   const workspace = workspacePackages();
   linkWorkspace(workspace);
 
-  log("  copy production dependencies");
-  const count = linkThirdParty(workspace);
-  log(`    ${count} packages`);
+  line("Copying", "production dependencies");
+  linkThirdParty(workspace);
 
-  log("  install kernel");
+  line("Installing", "blmoadll kernel");
   installKernel();
-  log("  install node runtime");
+  line("Installing", "node runtime");
   installNode();
-  log("  build window shell");
+  line("Building", "desktop shell");
   ensureResources();
   buildShell();
   sign(join(work, "maota.exe"));
-  log("  verify staged tree");
+  line("Verifying", "staged app");
   assertStaged();
   const bytes = sizeOf(work);
-  log("  7z");
-  const { target, name } = sevenZip();
-  log(
-    `desktop: ok ${name} ${(statSync(target).size / 1024 / 1024).toFixed(1)} MB (tree ${(bytes / 1024 / 1024).toFixed(1)} MB)`,
+  line("Compressing", "archive");
+  const { target } = sevenZip();
+  const seconds = ((Date.now() - started) / 1000).toFixed(2);
+  const megabytes = (statSync(target).size / 1024 / 1024).toFixed(1);
+  const tree = (bytes / 1024 / 1024).toFixed(1);
+  console.log(
+    `${status("Finished")} ${relative(root, target)} (${megabytes} MB, tree ${tree} MB) in ${seconds}s`,
   );
+}
+
+try {
+  main();
+} catch (error) {
+  console.error(failure(error instanceof Error ? error.message : String(error)));
+  process.exit(1);
 }

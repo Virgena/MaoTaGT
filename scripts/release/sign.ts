@@ -4,6 +4,7 @@
 /// unsigned and Windows may ask the user to confirm.
 import { spawnSync } from "node:child_process";
 import { basename } from "node:path";
+import { line } from "../status.ts";
 
 export function sign(file: string): void {
   const cert = process.env.MAOTA_SIGN_CERT ?? "";
@@ -21,7 +22,7 @@ export function sign(file: string): void {
   ];
   if ((process.env.MAOTA_SIGN_PASSWORD ?? "") !== "") args.push("/p", process.env.MAOTA_SIGN_PASSWORD!);
   args.push(file);
-  process.stdout.write(`  sign ${basename(file)}\n`);
+  line("Signing", basename(file));
   const result = spawnSync(process.env.MAOTA_SIGNTOOL ?? "signtool", args, {
     encoding: "utf8",
     stdio: "inherit",

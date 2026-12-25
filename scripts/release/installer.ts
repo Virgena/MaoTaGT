@@ -15,6 +15,7 @@ import {
   writeFileSync,
 } from "node:fs";
 import { basename, join, relative } from "node:path";
+import { failure, line, status } from "../status.ts";
 import { sign } from "./sign.ts";
 
 const root = join(import.meta.dirname, "..", "..");
@@ -26,7 +27,6 @@ const build = join(root, "apps", "desktop", "build");
 const version =
   JSON.parse(readFileSync(join(root, "package.json"), "utf8")).version ??
   "0.0.0";
-const log = (message) => process.stdout.write(`${message}\n`);
 
 /// The builder is downloaded once and pinned: an upstream release must not be
 /// able to change what ships inside the installer.
@@ -85,7 +85,7 @@ function dropTree(path) {
 
 function fetchTool(url, target, sha256) {
   if (existsSync(target) && digest(target) === sha256) return target;
-  log(`  download ${basename(target)}`);
+  line("Downloading", basename(target));
   run("curl.exe", [
     "-fL",
     "--retry",
@@ -208,7 +208,7 @@ function buildKachina(builder) {
   mkdirSync(cache, { recursive: true });
 
   const update = join(cache, settings.updaterName);
-  log("  build updater");
+  line("Building", "updater");
   run(builder, [
     "pack",
     "-c",
@@ -221,7 +221,7 @@ function buildKachina(builder) {
     cover,
   ]);
 
-  log("  hash staged tree");
+  line("Hashing", "staged tree");
   const metadata = join(cache, "metadata.json");
   const hashed = join(cache, "hashed");
   const staged = stashDuplicates(cache);
@@ -254,14 +254,14 @@ function buildKachina(builder) {
           `installer: ${basename(builder)} exited ${result.status}\n${result.output.slice(-6000)}`,
         );
       }
-      log("  hash staged tree hit a kachina race; retrying serially");
+      line("Retrying", "staged tree hash serially");
     }
   } finally {
     staged.restore();
   }
   addDuplicateMetadata(metadata, staged.duplicates);
 
-  log("  build offline installer");
+  line("Building", "offline installer");
   const install = join(dist, `MaoTaGT.Install.${version}.exe`);
   dropTree(install);
   run(builder, [
@@ -306,12 +306,11 @@ function assertKachina(listing, metadataPath, updatePath, label) {
   }
 }
 
-main();
-
 function main() {
   if (!existsSync(join(work, "maota.exe")))
     throw new Error("installer: run `pnpm desktop:pack` first");
-  log(`installer: packaging ${version}`);
+  const started = Date.now();
+  line("Packaging", `installer ${version}`);
   mkdirSync(tools, { recursive: true });
   mkdirSync(dist, { recursive: true });
   for (const name of VOLATILE) dropTree(join(work, name));
@@ -326,7 +325,7 @@ function main() {
 
   const kachina = buildKachina(kachinaBuilder());
 
-  log("  verify packages");
+  line("Verifying", "installer");
   assertKachina(
     run(kachina.builder, ["extract", "-i", kachina.install, "--list"]),
     kachina.metadata,
@@ -338,11 +337,20 @@ function main() {
     throw new Error(
       `installer: ${basename(kachina.install)} is only ${megabytes.toFixed(2)} MB`,
     );
-  log(`    ${basename(kachina.install)} ${megabytes.toFixed(1)} MB`);
 
   sign(kachina.install);
 
   dropTree(kachina.cache);
   dropTree(tmp);
-  log(`installer: ok ${readdirSync(dist).join(", ")}`);
+  const seconds = ((Date.now() - started) / 1000).toFixed(2);
+  console.log(
+    `${status("Finished")} ${relative(root, kachina.install)} (${megabytes.toFixed(1)} MB) in ${seconds}s`,
+  );
+}
+
+try {
+  main();
+} catch (error) {
+  console.error(failure(error instanceof Error ? error.message : String(error)));
+  process.exit(1);
 }
