@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 
 import { CallError, type Channel, type InboundStream } from "@maota/plugin-kit";
 
+import { defaultProjectDir } from "./dirs.ts";
 import type {
   BridgeFacts,
   GitStatusView,
@@ -333,8 +334,15 @@ export function createBridge(channel: Channel, capabilities: Record<string, unkn
         .call("model", "list", {})
         .then((reply) => reply as BridgeFacts["models"])
         .catch(() => null);
+      let defaultProject: string | null = null;
+      try {
+        defaultProject = defaultProjectDir();
+      } catch {
+        defaultProject = null;
+      }
       return {
         sessions_dir: typeof listed === "string" ? listed : null,
+        default_project: defaultProject,
         levels: agent?.levels ?? [],
         thinking: (agent?.thinking as BridgeFacts["thinking"]) ?? null,
         has_key: typeof keyed === "boolean" ? keyed : null,
@@ -393,6 +401,18 @@ export function createBridge(channel: Channel, capabilities: Record<string, unkn
         case "workspace.remove":
           return await channel.call("workspace", "remove", {
             path: params.path,
+            expected_revision: params.expected_revision,
+          });
+        case "workspace.set_project_pin":
+          return await channel.call("workspace", "set_project_pin", {
+            path: params.path,
+            pinned: params.pinned,
+            expected_revision: params.expected_revision,
+          });
+        case "workspace.set_folders":
+          return await channel.call("workspace", "set_folders", {
+            path: params.path,
+            folders: params.folders,
             expected_revision: params.expected_revision,
           });
         case "workspace.set_pin":
@@ -517,9 +537,18 @@ export function createBridge(channel: Channel, capabilities: Record<string, unkn
     async open(): Promise<void> {
       try {
         subscription = await channel.subscribe(
-          ["permission.requested", "permission.settled", "agent.subagent.*", "agent.compact.*", "jobs.registered", "jobs.progress", "jobs.settled", "jobs.removed", "agent.turn.*", "settings.changed", "workspace.changed", "kernel.host.status"],
+          ["permission.requested", "permission.settled", "agent.subagent.*", "agent.compact.*", "jobs.registered", "jobs.progress", "jobs.settled", "jobs.removed", "agent.turn.*", "session.saved", "settings.changed", "workspace.changed", "kernel.host.status"],
           (topic, _seq, payload) => {
             if (topic === "kernel.host.status") return emit(forwardHost(payload));
+            if (topic === "session.saved") {
+              const saved = (payload ?? {}) as Record<string, unknown>;
+              emit({
+                event: "session.saved",
+                session_id: typeof saved.id === "string" ? saved.id : "",
+                cwd: typeof saved.cwd === "string" ? saved.cwd : "",
+              });
+              return;
+            }
             if (topic === "settings.changed") {
               emit({ event: "settings.changed", settings: payload as SettingsView });
               return;

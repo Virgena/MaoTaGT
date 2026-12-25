@@ -14,6 +14,7 @@ export function useHostEvents({
   adoptWorkspace,
   loadSpawned,
   openSession,
+  onSessionSaved,
   rebuildApprovals,
   refreshSessions,
   setAlerts,
@@ -30,6 +31,7 @@ export function useHostEvents({
   adoptWorkspace: (value: WorkspaceView) => void;
   loadSpawned: (sessionId: string, cwd: string) => Promise<void>;
   openSession: (id: string, cwd: string) => Promise<void>;
+  onSessionSaved: (sessionId: string, cwd: string) => void;
   rebuildApprovals: (sessionId: string) => Promise<void>;
   refreshSessions: () => Promise<void>;
   setAlerts: Dispatch<SetStateAction<Record<string, SessionAlert>>>;
@@ -41,6 +43,11 @@ export function useHostEvents({
 }) {
   return useCallback((event: HostEvent): void => {
     if (onCompactEvent(event)) return;
+    if (event.event === "session.saved") {
+      const saved = event.session_id ?? "";
+      if (saved !== "") onSessionSaved(saved, event.cwd ?? "");
+      return;
+    }
     if (event.event === "host.status") {
       setHostStatus({
         state: event.host_state ?? "ready",
@@ -158,6 +165,7 @@ export function useHostEvents({
     loadSpawned,
     onCompactEvent,
     openSession,
+    onSessionSaved,
     rebuildApprovals,
     refreshSessions,
     setAlerts,

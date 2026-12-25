@@ -36,6 +36,8 @@ English | [中文](README.zh.md)
 | `register` | `{ path, name?, expected_revision? }` | The accepted view. A new path appends `{ path, name: name ?? null }`. Registering an existing path is idempotent; when `name` is omitted, its stored name is preserved. |
 | `rename` | `{ path, name, expected_revision? }` | The accepted view. `name` must be a string or `null`; an empty trimmed name becomes `null`. An unknown path is `-32602`. |
 | `remove` | `{ path, expected_revision? }` | The accepted view. It removes only the registration and is idempotent. Sessions and their files are not touched. |
+| `set_project_pin` | `{ path, pinned, expected_revision? }` | The accepted view. `true` marks the project pinned and `false` removes the mark. An unknown path is `-32602`. |
+| `set_folders` | `{ path, folders, expected_revision? }` | The accepted view. Extra source folders are trimmed, deduplicated and kept apart from the primary path. An unknown path is `-32602`. |
 | `set_pin` | `{ session_id, pinned, expected_revision? }` | The accepted view. `true` moves the id to the front of `pinned_sessions` and removes it from `archived_sessions`; `false` removes the pin. |
 | `set_archive` | `{ session_id, archived, expected_revision? }` | The accepted view. `true` removes any pin and adds the id to `archived_sessions`; `false` restores it without restoring a pin. |
 
@@ -55,13 +57,13 @@ The event is best effort. A client that missed it can call `get` and compare rev
 |---|---|
 | `schema_version` | `1` for every document this version writes. |
 | `revision` | Incremented by every accepted change. |
-| `projects` | Registered projects in registration order: `{ path, name }`, where `name` is a string or `null`. |
+| `projects` | Registered projects in registration order: `{ path, name }`, where `name` is a string or `null`, plus optional `pinned: true` and `folders: string[]`. |
 | `pinned_sessions` | Session ids, most recently pinned first. |
 | `archived_sessions` | Archived session ids. Pin and archive membership are mutually exclusive. |
 
 ### Path and session semantics
 
-A project path is stored after leading and trailing whitespace is trimmed. No case folding, separator rewriting or symlink resolution is applied, so the exact stored path must match a session's `cwd` for the Web sidebar to put that session in the project group. A session whose `cwd` is not registered is ungrouped. Registering that path again groups the existing sessions without rewriting their documents.
+A project path is stored after leading and trailing whitespace is trimmed. No case folding, separator rewriting or symlink resolution is applied, so the exact stored path must match a session's `cwd` for the Web sidebar to put that session in the project group. A view's additional `folders` count as the same project's source folders, and sessions under any of them join the project group while the primary `path` stays the folder new chats open in. A session whose `cwd` is not registered is ungrouped. Registering that path again groups the existing sessions without rewriting their documents.
 
 ### Declarations
 

@@ -23,6 +23,7 @@ export interface AppInfo {
   listening: boolean;
   dev: boolean;
   sessions_dir: string | null;
+  default_project: string | null;
   levels: string[];
   thinking: Record<string, { model?: string; tools?: boolean }> | null;
   has_key: boolean | null;
@@ -107,6 +108,13 @@ export interface SettingsView {
 export interface WorkspaceProjectView {
   path: string;
   name: string | null;
+  pinned?: boolean;
+  folders?: string[];
+}
+
+export interface PickView {
+  path: string | null;
+  native: boolean;
 }
 
 export interface WorkspaceView {
@@ -278,6 +286,7 @@ export interface HostEvent {
   event: string;
   turn_id?: string;
   session_id?: string;
+  cwd?: string;
   text?: string;
   step?: number;
   tool?: string;
@@ -326,6 +335,7 @@ export interface Approval {
 
 export interface BridgeFacts {
   sessions_dir: string | null;
+  default_project: string | null;
   levels: string[];
   thinking: Record<string, { model?: string; tools?: boolean }> | null;
   has_key: boolean | null;

@@ -85,7 +85,6 @@ export async function runAgent(params: any, ctx: Call): Promise<void> {
       : chosen === undefined
         ? { level, ...(base.model === undefined ? {} : { model: base.model }) }
         : { route: chosen, level },
-    { signal: ctx.signal },
   ) as ResolvedModel;
   const setting: LevelSetting = {
     ...base,
@@ -138,6 +137,13 @@ export async function runAgent(params: any, ctx: Call): Promise<void> {
       return;
     }
   }
+
+  const history: Message[] = sub ? [] : await loadHistory(ctx, sessionId, cwd);
+  if (input !== "") history.push({ role: "user", content: input, ...(source === null ? {} : { source }) });
+  history.push(...sourcedMessages(prompt?.context ?? []));
+  const first = history.find((message) => message.role === "user" && typeof message.content === "string");
+  const title = origin !== null && origin.description !== "" ? origin.description : titleOf(first?.content);
+  await persist(ctx, sessionId, cwd, history, title, origin, null, level);
 
   await record("SessionStart", { ...self });
 
@@ -258,10 +264,6 @@ export async function runAgent(params: any, ctx: Call): Promise<void> {
     return content;
   };
 
-  const history: Message[] = sub ? [] : await loadHistory(ctx, sessionId, cwd);
-  if (input !== "") history.push({ role: "user", content: input, ...(source === null ? {} : { source }) });
-  const first = history.find((message) => message.role === "user" && typeof message.content === "string");
-  history.push(...sourcedMessages(prompt?.context ?? []));
   touched = touchedPaths(history, new Map(declared.map((tool) => [tool.name, tool])), cwd);
 
   // The note is read before the fold and written after it, so a catalog that a
@@ -270,7 +272,6 @@ export async function runAgent(params: any, ctx: Call): Promise<void> {
   const note = sub ? null : await catalogNote(ctx, history, cwd, touched);
   if (note !== null) history.push(note);
 
-  const title = origin !== null && origin.description !== "" ? origin.description : titleOf(first?.content);
   await persist(ctx, sessionId, cwd, history, title, origin, runRoute, level);
 
   const messages: Message[] = [
@@ -278,6 +279,20 @@ export async function runAgent(params: any, ctx: Call): Promise<void> {
     ...history,
   ];
   const trace = createRunTrace(history.length - 1);
+  let pendingText = "";
+  let pendingReasoning = "";
+  const keepPartial = (): void => {
+    if (pendingText === "" && pendingReasoning === "") return;
+    if (messages.at(-1)?.role !== "assistant") {
+      messages.push({
+        role: "assistant",
+        content: pendingText === "" ? null : pendingText,
+        ...(pendingReasoning === "" ? {} : { reasoning: pendingReasoning }),
+      } as Message & { reasoning?: string });
+    }
+    pendingText = "";
+    pendingReasoning = "";
+  };
   flush();
 
   const starting = subagentPayload();
@@ -418,6 +433,17 @@ export async function runAgent(params: any, ctx: Call): Promise<void> {
           stream.push(event);
           trace.record(event);
           relaySubagentEvent(event, announceSub);
+          if (event.type === "step") {
+            pendingText = "";
+            pendingReasoning = "";
+          } else if (event.type === "text") {
+            pendingText += event.text;
+          } else if (event.type === "reasoning") {
+            pendingReasoning += event.text;
+          } else if (event.type === "retract" || event.type === "tool_call") {
+            pendingText = "";
+            pendingReasoning = "";
+          }
         },
       );
     } catch (error) {
@@ -434,10 +460,12 @@ export async function runAgent(params: any, ctx: Call): Promise<void> {
         text: cancelled ? "this turn was cancelled" : `this turn ended against an unexpected failure: ${detail}`,
       });
       flush();
+      if (cancelled) keepPartial();
       await persist(ctx, sessionId, cwd, messages.slice(1), title, origin, runRoute, level, trace.value(ending.steps));
       stream.push({ type: "done", steps: ending.steps, text: cancelled ? "" : detail, reason });
     }
     if (outcome !== null) {
+      if (outcome.reason === "aborted") keepPartial();
       // The ceiling is not a dead end: the turn says where it stopped, and that
       // note is stored with the rest, so the next turn continues.
       if (outcome.reason === "max_steps") messages.push(continueNote(outcome.steps));

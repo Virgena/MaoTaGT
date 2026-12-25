@@ -53,16 +53,16 @@
   box-shadow: var(--mt-shadow-overlay);
 }
 
+.popover-panel.is-end {
+  right: 0;
+  left: auto;
+}
+
 .popover-panel.is-portal {
   position: fixed;
   z-index: 60;
   right: auto;
   bottom: auto;
-}
-
-.popover-panel.is-end {
-  right: 0;
-  left: auto;
 }
 
 .popover-panel.is-down {

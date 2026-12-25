@@ -1,16 +1,15 @@
-import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useMemo, useState, type ReactElement } from "react";
 
 import { useT } from "../lib/i18n.ts";
-import { maoValue, useMaoEvents } from "../lib/maoEvents.ts";
 import type { SessionSummary } from "../lib/rpc.ts";
 import { maskTextSecrets } from "../lib/secretMask.ts";
-import { DEFAULT_TASK_FILTERS, filterTasks } from "../taskList.ts";
+import type { TaskFilters } from "../taskList.ts";
 import { useSidebarSections } from "../useSidebarSections.ts";
 import { Popover } from "./Popover.tsx";
-import { TaskFilters } from "./TaskFilters.tsx";
+import { SidebarSettingsMenu } from "./SidebarSettingsMenu.tsx";
 
 export const DEFAULT_PROJECT = "";
-const RECENT_TASK_LIMIT = 30;
+const PROJECT_CHAT_LIMIT = 5;
 
 export type SessionAlert = "done" | "error";
 
@@ -37,6 +36,9 @@ export function projectLabel(cwd: string, fallback = "", name = ""): string {
 
 export interface ProjectGroup {
   cwd: string;
+  name: string | null;
+  pinned: boolean;
+  folders: string[];
   registered: boolean;
   sessions: SessionSummary[];
 }
@@ -66,18 +68,22 @@ function SessionRow({
   const [menuOpen, setMenuOpen] = useState(false);
   const pinLabel = pinned ? t("unpin") : t("pin");
   const archiveLabel = archived ? t("restore") : t("archive");
+  const title = session.title === "" ? t("newChat") : maskTextSecrets(session.title);
 
   return (
-    <div className={`side-item side-sub${active ? " is-on" : ""}`}>
-      <button type="button" className="side-open" onClick={onOpen}>
-        <mao-icon name="message-square" size={14} className="side-session-icon" />
-        <span className="side-name">{session.title === "" ? t("newChat") : maskTextSecrets(session.title)}</span>
+    <div className={`side-item side-sub side-chat${active ? " is-on" : ""}`}>
+      <button type="button" className="side-open" title={title} onClick={onOpen}>
+        <span className="side-name">{title}</span>
       </button>
+      <SessionStatusDot running={running} alert={alert} />
       <span className="side-acts">
         <Popover
           className="side-more"
+          panelClassName="side-more-panel"
           title={t("more")}
           align="end"
+          outside
+          portalPlacement="side"
           open={menuOpen}
           onToggle={() => setMenuOpen((was) => !was)}
           onClose={() => setMenuOpen(false)}
@@ -91,7 +97,6 @@ function SessionRow({
           </button>
         </Popover>
       </span>
-      {active ? null : <SessionStatusDot running={running} alert={alert} />}
     </div>
   );
 }
@@ -99,106 +104,87 @@ function SessionRow({
 export function Sidebar({
   groups,
   recent,
-  pinned,
-  archived,
+  pinnedRows,
   names,
+  filters,
+  onFilters,
   activeId,
   running,
   alerts,
+  project,
+  defaultProject,
+  pinned,
+  archived,
   onNew,
   onProject,
   onAddProject,
-  manual,
-  onManual,
   onOpen,
-  onRename,
-  onRemoveProject,
   onPin,
   onArchive,
+  onEditProject,
+  onRemoveProject,
+  onPinProject,
+  onArchiveProject,
   onSettings,
   onPlugins,
   onScheduled,
-  onTasks,
   onSearch,
 }: {
   groups: ProjectGroup[];
   recent: SessionSummary[];
-  pinned: SessionSummary[];
-  archived: string[];
+  pinnedRows: SessionSummary[];
   names: Record<string, string>;
+  filters: TaskFilters;
+  onFilters: (value: TaskFilters) => void;
   activeId: string | null;
   running: string[];
   alerts: Record<string, SessionAlert>;
+  project: string;
+  defaultProject: string | null;
+  pinned: string[];
+  archived: string[];
   onNew: (cwd: string) => void;
   onProject: (cwd: string) => void;
-  onAddProject: (cwd: string) => void;
-  manual: boolean;
-  onManual: (open: boolean) => void;
+  onAddProject: () => void;
   onOpen: (session: SessionSummary) => void;
-  onRename: (cwd: string, name: string) => void;
-  onRemoveProject: (cwd: string) => void;
   onPin: (id: string) => void;
   onArchive: (id: string) => void;
+  onEditProject: (group: ProjectGroup) => void;
+  onRemoveProject: (group: ProjectGroup) => void;
+  onPinProject: (group: ProjectGroup) => void;
+  onArchiveProject: (group: ProjectGroup) => void;
   onSettings: () => void;
   onPlugins: () => void;
   onScheduled: () => void;
-  onTasks: () => void;
   onSearch: () => void;
 }) {
   const t = useT();
-  const [path, setPath] = useState("");
   const [menu, setMenu] = useState<string | null>(null);
-  const [renaming, setRenaming] = useState<string | null>(null);
-  const [draft, setDraft] = useState("");
-  const [filters, setFilters] = useState(DEFAULT_TASK_FILTERS);
-  const draftRef = useRef<HTMLElement>(null);
-  const pathRef = useRef<HTMLElement>(null);
-  useMaoEvents(draftRef, { "mt-input": (event) => setDraft(maoValue(event)) });
-  useMaoEvents(pathRef, { "mt-input": (event) => setPath(maoValue(event)) });
-  useEffect(() => {
-    if (renaming !== null) draftRef.current?.focus();
-  }, [renaming]);
-  useEffect(() => {
-    if (manual) pathRef.current?.focus();
-  }, [manual]);
+  const [expandedProjects, setExpandedProjects] = useState<Record<string, boolean>>({});
   const { sections, toggleSection, toggleProject: toggleProjectState } = useSidebarSections();
   const archivedIds = useMemo(() => new Set(archived), [archived]);
-  const pinnedIds = useMemo(() => new Set(pinned.map((session) => session.id)), [pinned]);
-  const recentRows = useMemo(
-    () => filterTasks(
-      recent.filter((session) => !pinnedIds.has(session.id)),
-      archived,
-      filters,
-      Date.now(),
-      RECENT_TASK_LIMIT,
-    ),
-    [archived, filters, pinnedIds, recent],
-  );
+  const pinnedIds = useMemo(() => new Set(pinned), [pinned]);
+  const newChatTarget = defaultProject ?? DEFAULT_PROJECT;
+
   const recentGroups = useMemo(() => {
-    if (filters.group === "none") return [{ key: "", label: "", sessions: recentRows }];
+    if (filters.group === "none") return [{ key: "", label: "", sessions: recent }];
     const grouped = new Map<string, SessionSummary[]>();
-    for (const session of recentRows) {
-      const cwd = session.cwd === "" ? DEFAULT_PROJECT : session.cwd;
+    for (const session of recent) {
+      const cwd = session.cwd === "" || session.cwd === defaultProject ? DEFAULT_PROJECT : session.cwd;
       const rows = grouped.get(cwd) ?? [];
       rows.push(session);
       grouped.set(cwd, rows);
     }
     return [...grouped].map(([cwd, sessions]) => ({
       key: cwd,
-      label: cwd === DEFAULT_PROJECT ? "" : projectLabel(cwd, "", names[cwd] ?? ""),
+      label: cwd === DEFAULT_PROJECT ? t("defaultProject") : projectLabel(cwd, "", names[cwd] ?? ""),
       sessions,
     }));
-  }, [filters.group, names, recentRows, t]);
+  }, [defaultProject, filters.group, names, recent, t]);
 
-  const commit = (cwd: string): void => {
-    onRename(cwd, draft.trim());
-    setRenaming(null);
-    setDraft("");
-  };
-
-  const toggleProject = (cwd: string): void => {
-    onProject(cwd);
-    toggleProjectState(cwd);
+  const toggleProject = (group: ProjectGroup): void => {
+    onProject(group.cwd);
+    toggleProjectState(group.cwd);
   };
 
   const row = (session: SessionSummary, isPinned: boolean) => (
@@ -216,29 +202,23 @@ export function Sidebar({
     />
   );
 
-  const folder = (
-    key: string,
+  const sectionHead = (
+    key: "projects" | "recent" | "pinned",
     label: string,
     open: boolean,
-    toggle: () => void,
-    children: ReactNode,
-    actions?: ReactNode,
+    acts?: ReactElement,
   ) => (
-    <div key={key} className="side-folder">
-      <div className="side-item side-folder-row">
-        <button
-          type="button"
-          className="side-open side-folder-toggle"
-          title={label}
-          aria-expanded={open}
-          onClick={toggle}
-        >
-          <span className="side-name">{label}</span>
-          <mao-icon name={open ? "chevron-down" : "chevron-right"} size={14} className="side-folder-icon" />
-        </button>
-        {actions === undefined ? null : <span className="side-acts">{actions}</span>}
-      </div>
-      {open ? <div className="side-children">{children}</div> : null}
+    <div className={`side-section-head${open ? " is-open" : ""}`}>
+      <button
+        type="button"
+        className="side-section-toggle"
+        aria-expanded={open}
+        onClick={() => toggleSection(key)}
+      >
+        <span className="side-section-label">{label}</span>
+        <mao-icon name={open ? "chevron-down" : "chevron-right"} size={14} className="side-chevron" />
+      </button>
+      {acts === undefined ? null : <span className="side-section-acts">{acts}</span>}
     </div>
   );
 
@@ -252,8 +232,8 @@ export function Sidebar({
       </div>
 
       <nav className="side-nav">
-        <button type="button" className="side-row" onClick={() => onNew(DEFAULT_PROJECT)}>
-          <mao-icon name="message-square-plus" size={16} />
+        <button type="button" className="side-row" onClick={() => onNew(newChatTarget)}>
+          <mao-icon name="square-pen" size={16} />
           {t("newChat")}
         </button>
         <button type="button" className="side-row" onClick={onScheduled}>
@@ -267,159 +247,185 @@ export function Sidebar({
       </nav>
 
       <div className="side-body">
-        {pinned.length === 0
-          ? null
-          : folder(
-              "pinned",
-              t("pinned"),
-              sections.pinned,
-              () => toggleSection("pinned"),
-              pinned.map((session) => row(session, true)),
-            )}
-
-        <div className="side-recent">
-          <div className="side-item side-folder-row side-recent-header">
-            <button
-              type="button"
-              className="side-open side-folder-toggle"
-              aria-expanded={sections.recent}
-              onClick={() => toggleSection("recent")}
-            >
-              <span className="side-name">{t("recent")}</span>
-              <mao-icon name={sections.recent ? "chevron-down" : "chevron-right"} size={14} className="side-folder-icon" />
-            </button>
-            <TaskFilters value={filters} onChange={setFilters} align="start" outside />
+        {pinnedRows.length === 0 ? null : (
+          <div className="side-section">
+            {sectionHead("pinned", t("pinned"), sections.pinnedOpen)}
+            {sections.pinnedOpen ? <div className="side-list">{pinnedRows.map((session) => row(session, true))}</div> : null}
           </div>
-          {sections.recent ? (
-            <div className="side-recent-list">
-              {recentGroups.map((group) => (
-                <div key={group.key} className="side-recent-group">
-                  {group.label === "" ? null : <div className="side-recent-label">{group.label}</div>}
-                  {group.sessions.map((session) => row(session, false))}
-                </div>
-              ))}
-              <button type="button" className="side-view-all" onClick={onTasks}>
-                {t("viewAll")}
+        )}
+
+        <div className="side-section">
+          {sectionHead(
+            "projects",
+            t("workspaces"),
+            sections.projectsOpen,
+            <>
+              <SidebarSettingsMenu value={filters} onChange={onFilters} includeShow={false} align="end" />
+              <button
+                type="button"
+                className="side-icon"
+                title={t("addProject")}
+                aria-label={t("addProject")}
+                onClick={onAddProject}
+              >
+                <mao-icon name="plus" size={16} />
               </button>
-              {recentRows.length === 0 ? <div className="side-empty">{t("noTasks")}</div> : null}
+            </>,
+          )}
+          {sections.projectsOpen ? (
+            <div className="side-projects">
+              {groups.length === 0 ? (
+                <div className="side-empty side-hint">{t("noProjectsHint")}</div>
+              ) : (
+                groups.map((group) => {
+                  const open = !sections.collapsedProjects.includes(group.cwd);
+                  const selected = project === group.cwd;
+                  const label = projectLabel(group.cwd, t("defaultProject"), group.name ?? "");
+                  const limit = PROJECT_CHAT_LIMIT;
+                  const shown = expandedProjects[group.cwd] === true ? group.sessions : group.sessions.slice(0, limit);
+                  return (
+                    <div key={group.cwd} className="side-folder">
+                      <div className={`side-item side-project-row${selected ? " is-on" : ""}`}>
+                        <button
+                          type="button"
+                          className="side-open side-project-toggle"
+                          title={group.cwd}
+                          aria-expanded={open}
+                          onClick={() => toggleProject(group)}
+                        >
+                          <mao-icon name={open ? "folder-open" : "folder"} size={16} className="side-folder-icon" />
+                          <span className="side-name">{label}</span>
+                        </button>
+                        <span className="side-acts">
+                          {group.registered ? (
+                            <Popover
+                              className="side-more"
+                              panelClassName="side-more-panel"
+                              title={t("more")}
+                              align="end"
+                              outside
+                              portalPlacement="side"
+                              open={menu === group.cwd}
+                              onToggle={() => setMenu(menu === group.cwd ? null : group.cwd)}
+                              onClose={() => setMenu(null)}
+                              label={<mao-icon name="ellipsis" size={14} />}
+                            >
+                              <button
+                                type="button"
+                                className="option"
+                                onClick={() => {
+                                  setMenu(null);
+                                  onPinProject(group);
+                                }}
+                              >
+                                <mao-icon name={group.pinned ? "pin-off" : "pin"} size={14} className="option-icon" />
+                                <span className="option-text"><span className="option-name">{group.pinned ? t("unpin") : t("pin")}</span></span>
+                              </button>
+                              <button
+                                type="button"
+                                className="option"
+                                onClick={() => {
+                                  setMenu(null);
+                                  onEditProject(group);
+                                }}
+                              >
+                                <mao-icon name="pen-line" size={14} className="option-icon" />
+                                <span className="option-text"><span className="option-name">{t("editProject")}</span></span>
+                              </button>
+                              <button
+                                type="button"
+                                className="option"
+                                onClick={() => {
+                                  setMenu(null);
+                                  onArchiveProject(group);
+                                }}
+                              >
+                                <mao-icon name="archive" size={14} className="option-icon" />
+                                <span className="option-text"><span className="option-name">{t("archiveChats")}</span></span>
+                              </button>
+                              <button
+                                type="button"
+                                className="option is-danger"
+                                onClick={() => {
+                                  setMenu(null);
+                                  onRemoveProject(group);
+                                }}
+                              >
+                                <mao-icon name="x" size={14} className="option-icon" />
+                                <span className="option-text"><span className="option-name">{t("removeProject")}</span></span>
+                              </button>
+                            </Popover>
+                          ) : null}
+                          <button
+                            type="button"
+                            className="side-icon"
+                            title={t("newChat")}
+                            aria-label={t("newChat")}
+                            onClick={() => onNew(group.cwd)}
+                          >
+                            <mao-icon name="square-pen" size={14} />
+                          </button>
+                        </span>
+                      </div>
+                      {open ? (
+                        <div className="side-children">
+                          {group.sessions.length === 0 ? (
+                            <div className="side-empty">{t("noProjectChats")}</div>
+                          ) : (
+                            shown.map((session) => row(session, pinnedIds.has(session.id)))
+                          )}
+                          {group.sessions.length > limit && expandedProjects[group.cwd] !== true ? (
+                            <button
+                              type="button"
+                              className="side-more-row"
+                              onClick={() => setExpandedProjects((current) => ({ ...current, [group.cwd]: true }))}
+                            >
+                              {t("showMore")}
+                            </button>
+                          ) : null}
+                        </div>
+                      ) : null}
+                    </div>
+                  );
+                })
+              )}
             </div>
           ) : null}
         </div>
 
-        {groups.map((group) => {
-          const open = !sections.projects.includes(group.cwd);
-          const label = projectLabel(group.cwd, t("defaultProject"), names[group.cwd] ?? "");
-          const actions = (
+        <div className="side-section">
+          {sectionHead(
+            "recent",
+            t("recent"),
+            sections.recentOpen,
             <>
+              <SidebarSettingsMenu value={filters} onChange={onFilters} includeShow align="end" />
               <button
                 type="button"
                 className="side-icon"
-                title={t("newSession")}
-                aria-label={t("newSession")}
-                onClick={() => onNew(group.cwd)}
+                title={t("newChat")}
+                aria-label={t("newChat")}
+                onClick={() => onNew(newChatTarget)}
               >
-                <mao-icon name="plus" size={14} />
+                <mao-icon name="square-pen" size={14} />
               </button>
-              {group.registered ? (
-                <Popover
-                  className="side-more"
-                  title={t("more")}
-                  align="end"
-                  open={menu === group.cwd}
-                  onToggle={() => setMenu(menu === group.cwd ? null : group.cwd)}
-                  onClose={() => setMenu(null)}
-                  label={<mao-icon name="ellipsis" size={14} />}
-                >
-                  <button
-                    type="button"
-                    className="option"
-                    onClick={() => {
-                      setMenu(null);
-                      setRenaming(group.cwd);
-                      setDraft(names[group.cwd] ?? "");
-                    }}
-                  >
-                    <span className="option-text">
-                      <span className="option-name">{t("rename")}</span>
-                    </span>
-                  </button>
-                  <button
-                    type="button"
-                    className="option is-danger"
-                    onClick={() => {
-                      setMenu(null);
-                      onRemoveProject(group.cwd);
-                    }}
-                  >
-                    <span className="option-text">
-                      <span className="option-name">{t("removeProject")}</span>
-                    </span>
-                  </button>
-                </Popover>
-              ) : null}
-            </>
-          );
-
-          if (renaming === group.cwd) {
-            return (
-              <div key={group.cwd} className="side-folder">
-                <div className="side-item side-folder-row is-editing">
-                  <mao-text-field
-                    ref={draftRef}
-                    className="side-path"
-                    placeholder={label}
-                    value={draft}
-                    onBlur={() => commit(group.cwd)}
-                    onKeyDown={(event) => {
-                      if (event.key === "Enter") commit(group.cwd);
-                      if (event.key === "Escape") setRenaming(null);
-                    }}
-                  />
-                </div>
-              </div>
-            );
-          }
-
-          return folder(
-            group.cwd,
-            label,
-            open,
-            () => toggleProject(group.cwd),
-            group.sessions.length === 0
-              ? (
-                  <button type="button" className="side-item side-sub side-new" onClick={() => onNew(group.cwd)}>
-                    <span className="side-name">{t("newChat")}</span>
-                  </button>
-                )
-              : group.sessions.map((session) => row(session, false)),
-            actions,
-          );
-        })}
-
-        {manual ? (
-          <mao-text-field
-            ref={pathRef}
-            className="side-path side-add-path"
-            placeholder={t("pathPlaceholder")}
-            value={path}
-            onBlur={() => {
-              setPath("");
-              onManual(false);
-            }}
-            onKeyDown={(event) => {
-              if (event.key === "Enter") {
-                const value = path.trim();
-                if (value !== "") onAddProject(value);
-                setPath("");
-                onManual(false);
-              }
-              if (event.key === "Escape") {
-                setPath("");
-                onManual(false);
-              }
-            }}
-          />
-        ) : null}
+            </>,
+          )}
+          {sections.recentOpen ? (
+            <div className="side-recent-list">
+              {recent.length === 0 ? (
+                <div className="side-empty">{t("noTasks")}</div>
+              ) : (
+                recentGroups.map((group) => (
+                  <div key={group.key} className="side-recent-group">
+                    {group.label === "" ? null : <div className="side-recent-label">{group.label}</div>}
+                    {group.sessions.map((session) => row(session, pinnedIds.has(session.id)))}
+                  </div>
+                ))
+              )}
+            </div>
+          ) : null}
+        </div>
       </div>
 
       <div className="side-foot">

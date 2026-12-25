@@ -11,6 +11,7 @@ import { useHostEvents } from "./useHostEvents.ts";
 import { useHostStream } from "./useHostStream.ts";
 import { useSidebarWidth } from "./useSidebarWidth.ts";
 import { describe } from "./lib/errors.ts";
+import { pickNative } from "./lib/folders.ts";
 import { adoptCatalog, setLang } from "./lib/i18n.ts";
 import { reasoningFallback } from "./thinking.ts";
 import { tracePrefs } from "./tracePrefs.ts";
@@ -45,7 +46,6 @@ export function App() {
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [settingsSection, setSettingsSection] = useState<string | null>(null);
   const [palette, setPalette] = useState(false);
-  const [manualPath, setManualPath] = useState(false);
   const [thinking, setThinking] = useState<string>("off");
   const [modelRoute, setModelRoute] = useState<ModelRoute | null>(null);
   const [approvals, setApprovals] = useState<Approval[]>([]);
@@ -59,13 +59,20 @@ export function App() {
   const drafts = useRef(new Set<string>());
   const thinkingVersion = useRef(0);
   const pendingThinking = useRef(new Map<string, string>());
-  const projects = useMemo(() => workspace.projects.map((item) => item.path), [workspace.projects]);
+  const workspaceRef = useRef(workspace);
+  const livesRef = useRef(lives);
+  useEffect(() => {
+    workspaceRef.current = workspace;
+  }, [workspace]);
+  useEffect(() => {
+    livesRef.current = lives;
+  }, [lives]);
   const names = useMemo(
     () => Object.fromEntries(workspace.projects.filter((item) => item.name !== null).map((item) => [item.path, item.name!])),
     [workspace.projects],
-  );
-  const pinned = workspace.pinned_sessions;
+  );  const pinned = workspace.pinned_sessions;
   const archived = workspace.archived_sessions;
+  const defaultProject = typeof info?.default_project === "string" && info.default_project !== "" ? info.default_project : null;
   const theme = settings.theme ?? "system";
   const language = settings.locale ?? info?.i18n?.locale ?? "system";
   const trace = useMemo(() => tracePrefs(settings), [settings]);
@@ -168,14 +175,19 @@ export function App() {
       const [next, prefs, space] = await Promise.all([
         call<AppInfo>("app.info"),
         call<typeof settings>("settings.get"),
-        call<typeof workspace>("workspace.get"),
+        call<WorkspaceView>("workspace.get"),
       ]);
       adoptCatalog(next.i18n);
       adoptSettings(prefs);
       adoptWorkspace(space);
+      workspaceRef.current = space;
       setLang(prefs.locale ?? next.i18n?.locale ?? "system");
       setInfo(next);
       setKernelError(null);
+      const fallback = next.default_project;
+      if (typeof fallback === "string" && fallback !== "") {
+        setProject(fallback);
+      }
     } catch (error) {
       setKernelError(describe(error));
     }
@@ -209,6 +221,14 @@ export function App() {
       void openSession(current.id, current.cwd);
     });
   }, [openSession]);
+  const handleSessionSaved = useCallback((sessionId: string, cwd: string): void => {
+    const current = activeRef.current;
+    if (current === null || current.id !== sessionId) return;
+    if (livesRef.current[sessionId] !== undefined) return;
+    void openSession(sessionId, cwd === "" ? current.cwd : cwd);
+    void loadSpawned(sessionId, cwd === "" ? current.cwd : cwd);
+  }, [loadSpawned, openSession]);
+
   const handleEvent = useHostEvents({
     activeRef,
     turns,
@@ -217,6 +237,7 @@ export function App() {
     adoptWorkspace,
     loadSpawned,
     openSession,
+    onSessionSaved: handleSessionSaved,
     rebuildApprovals,
     refreshSessions,
     setAlerts,
@@ -357,6 +378,7 @@ export function App() {
     setFailure(null);
     setPending(null);
     setPage("chat");
+    setProject(cwd);
     newDraft(cwd);
   };
 
@@ -380,29 +402,81 @@ export function App() {
     setActive({ id: session.id, cwd: session.cwd === "" ? DEFAULT_PROJECT : session.cwd });
   };
 
-  const addProject = async (cwd: string): Promise<void> => {
-    const next = await updateWorkspace("workspace.register", { path: cwd });
-    if (next !== undefined) setProject(cwd);
-  };
+  const changeWorkspace = useCallback(async (
+    method: string,
+    params: Record<string, unknown>,
+  ): Promise<string | null> => {
+    try {
+      const next = await call<WorkspaceView>(method, {
+        ...params,
+        expected_revision: workspaceRef.current.revision,
+      });
+      adoptWorkspace(next);
+      workspaceRef.current = next;
+      return null;
+    } catch (error) {
+      return describe(error);
+    }
+  }, [adoptWorkspace]);
+
+  const addProject = useCallback(async (cwd: string): Promise<string | null> => {
+    const failure = await changeWorkspace("workspace.register", { path: cwd });
+    if (failure !== null) return failure;
+    setProject(cwd);
+    return null;
+  }, [changeWorkspace]);
+
+  const pickAndAddProject = useCallback(async (): Promise<void> => {
+    const picked = await pickNative(defaultProject);
+    if (picked.path === null) return;
+    const failure = await addProject(picked.path);
+    if (failure !== null) setKernelError(failure);
+  }, [addProject, defaultProject]);
+
+  const renameProject = useCallback((cwd: string, name: string | null): Promise<string | null> => (
+    changeWorkspace("workspace.rename", { path: cwd, name })
+  ), [changeWorkspace]);
+
+  const setProjectFolders = useCallback((cwd: string, folders: string[]): Promise<string | null> => (
+    changeWorkspace("workspace.set_folders", { path: cwd, folders })
+  ), [changeWorkspace]);
+
+  const setProjectPin = useCallback(async (cwd: string, value: boolean): Promise<string | null> => {
+    const failure = await changeWorkspace("workspace.set_project_pin", { path: cwd, pinned: value });
+    if (failure !== null) setKernelError(failure);
+    return failure;
+  }, [changeWorkspace]);
+
+  const archiveProject = useCallback(async (cwd: string): Promise<string | null> => {
+    const entry = workspaceRef.current.projects.find((item) => item.path === cwd);
+    const roots = new Set([cwd, ...(entry?.folders ?? [])]);
+    const archivedIds = new Set(workspaceRef.current.archived_sessions);
+    const targets = sessions.filter((session) => roots.has(session.cwd) && !archivedIds.has(session.id));
+    for (const target of targets) {
+      const failure = await changeWorkspace("workspace.set_archive", { session_id: target.id, archived: true });
+      if (failure !== null) {
+        setKernelError(failure);
+        return failure;
+      }
+    }
+    return null;
+  }, [changeWorkspace, sessions]);
+
+  const removeProject = useCallback(async (cwd: string): Promise<string | null> => {
+    const failure = await changeWorkspace("workspace.remove", { path: cwd });
+    if (failure !== null) return failure;
+    if (project === cwd) setProject(defaultProject ?? DEFAULT_PROJECT);
+    return null;
+  }, [changeWorkspace, defaultProject, project]);
 
   const pickProject = (): void => {
-    setManualPath(true);
+    void pickAndAddProject();
   };
 
   const allSessions = useMemo(() => {
     if (active === null || sessions.some((session) => session.id === active.id)) return sessions;
     return [{ id: active.id, cwd: active.cwd, title: "", updated_at: new Date().toISOString() }, ...sessions];
   }, [active, sessions]);
-
-  const renameProject = (cwd: string, name: string): void => {
-    void updateWorkspace("workspace.rename", { path: cwd, name });
-  };
-
-  const removeProject = (cwd: string): void => {
-    void updateWorkspace("workspace.remove", { path: cwd }).then((next) => {
-      if (next !== undefined && project === cwd) setProject(DEFAULT_PROJECT);
-    });
-  };
 
   const flipPin = (id: string): void => {
     void updateWorkspace("workspace.set_pin", { session_id: id, pinned: !pinned.includes(id) });
@@ -453,8 +527,8 @@ export function App() {
       <SidebarPane
         sessions={allSessions}
         activeId={page === "chat" ? active?.id ?? null : null}
-        projects={projects}
-        names={names}
+        projects={workspace.projects}
+        defaultProject={defaultProject}
         pinned={pinned}
         archived={archived}
         project={project}
@@ -462,11 +536,12 @@ export function App() {
         alerts={alerts}
         onNew={newChat}
         onProject={setProject}
-        onAddProject={addProject}
-        manual={manualPath}
-        onManual={setManualPath}
+        onAddProject={pickProject}
         onOpen={open}
-        onRename={renameProject}
+        onRenameProject={renameProject}
+        onSetProjectFolders={setProjectFolders}
+        onSetProjectPin={setProjectPin}
+        onArchiveProject={archiveProject}
         onRemoveProject={removeProject}
         onPin={flipPin}
         onArchive={flipArchive}
@@ -477,7 +552,6 @@ export function App() {
         }}
         onPlugins={() => setPage("plugins")}
         onScheduled={() => setPage("scheduled")}
-        onTasks={() => setPage("tasks")}
         onSearch={() => setPalette(true)}
       />
       <SidebarResizer

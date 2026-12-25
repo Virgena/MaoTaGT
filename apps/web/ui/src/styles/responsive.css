@@ -22,7 +22,8 @@
 }
 
 @media (hover: none) {
-  .side-acts {
+  .side-acts,
+  .side-section-acts {
     opacity: 1;
   }
 }

@@ -1,16 +1,18 @@
-/// The sidebar pane: the flat project folders and recent task list beside the
-/// chat. It keeps pinned rows separate and hands the sorted result to Sidebar.
+import { useMemo, useState } from "react";
 
-import { useMemo } from "react";
+import type { SessionSummary, WorkspaceProjectView } from "../lib/rpc.ts";
+import { DEFAULT_TASK_FILTERS, filterTasks, type TaskFilters } from "../taskList.ts";
+import { ProjectEditDialog } from "./ProjectEditDialog.tsx";
+import { ProjectRemoveDialog } from "./ProjectRemoveDialog.tsx";
+import { projectLabel, Sidebar, type ProjectGroup, type SessionAlert } from "./Sidebar.tsx";
 
-import type { SessionSummary } from "../lib/rpc.ts";
-import { DEFAULT_PROJECT, projectLabel, Sidebar, type SessionAlert } from "./Sidebar.tsx";
+const RECENT_TASK_LIMIT = 30;
 
 export function SidebarPane({
   sessions,
   activeId,
   projects,
-  names,
+  defaultProject,
   pinned,
   archived,
   project,
@@ -19,23 +21,23 @@ export function SidebarPane({
   onNew,
   onProject,
   onAddProject,
-  manual,
-  onManual,
   onOpen,
-  onRename,
+  onRenameProject,
+  onSetProjectFolders,
+  onSetProjectPin,
+  onArchiveProject,
   onRemoveProject,
   onPin,
   onArchive,
   onSettings,
   onPlugins,
   onScheduled,
-  onTasks,
   onSearch,
 }: {
   sessions: SessionSummary[];
   activeId: string | null;
-  projects: string[];
-  names: Record<string, string>;
+  projects: WorkspaceProjectView[];
+  defaultProject: string | null;
   pinned: string[];
   archived: string[];
   project: string;
@@ -43,43 +45,59 @@ export function SidebarPane({
   alerts: Record<string, SessionAlert>;
   onNew: (cwd: string) => void;
   onProject: (cwd: string) => void;
-  onAddProject: (cwd: string) => void;
-  manual: boolean;
-  onManual: (open: boolean) => void;
+  onAddProject: () => void;
   onOpen: (session: SessionSummary) => void;
-  onRename: (cwd: string, name: string) => void;
-  onRemoveProject: (cwd: string) => void;
+  onRenameProject: (cwd: string, name: string | null) => Promise<string | null>;
+  onSetProjectFolders: (cwd: string, folders: string[]) => Promise<string | null>;
+  onSetProjectPin: (cwd: string, pinned: boolean) => Promise<string | null>;
+  onArchiveProject: (cwd: string) => Promise<string | null>;
+  onRemoveProject: (cwd: string) => Promise<string | null>;
   onPin: (id: string) => void;
   onArchive: (id: string) => void;
   onSettings: () => void;
   onPlugins: () => void;
   onScheduled: () => void;
-  onTasks: () => void;
   onSearch: () => void;
 }) {
+  const [filters, setFilters] = useState<TaskFilters>(DEFAULT_TASK_FILTERS);
+  const [editing, setEditing] = useState<ProjectGroup | null>(null);
+  const [removing, setRemoving] = useState<ProjectGroup | null>(null);
+
+  const names = useMemo(
+    () => Object.fromEntries(projects.filter((item) => item.name !== null).map((item) => [item.path, item.name!])),
+    [projects],
+  );
+  const pinnedIds = useMemo(() => new Set(pinned), [pinned]);
+
+  const visible = useMemo(
+    () => filterTasks(sessions, archived, filters, Date.now()),
+    [archived, filters, sessions],
+  );
+  const visibleNonPinned = useMemo(
+    () => visible.filter((session) => !pinnedIds.has(session.id)),
+    [pinnedIds, visible],
+  );
+
   const groups = useMemo(() => {
-    const registered = new Set(projects);
-    const paths = sessions.map((session) => session.cwd === "" ? DEFAULT_PROJECT : session.cwd);
-    return [...new Set([project, ...projects, ...paths])]
-      .filter((cwd) => cwd !== DEFAULT_PROJECT)
-      .map((cwd) => ({
-        cwd,
-        registered: registered.has(cwd),
-        sessions: sessions
-          .filter((session) => (session.cwd === "" ? DEFAULT_PROJECT : session.cwd) === cwd)
-          .filter((session) => !archived.includes(session.id))
-          .filter((session) => !pinned.includes(session.id))
-          .sort(
-            (left, right) =>
-              right.updated_at.localeCompare(left.updated_at),
-          ),
-      }))
-      .sort((left, right) => {
-        const leftName = projectLabel(left.cwd, "", names[left.cwd] ?? "");
-        const rightName = projectLabel(right.cwd, "", names[right.cwd] ?? "");
-        return leftName.localeCompare(rightName);
+    const built: ProjectGroup[] = projects
+      .filter((entry) => entry.path !== defaultProject)
+      .map((entry) => {
+        const folders = entry.folders ?? [];
+        const roots = new Set([entry.path, ...folders]);
+        return {
+          cwd: entry.path,
+          name: entry.name,
+          pinned: entry.pinned === true,
+          folders,
+          registered: true,
+          sessions: visibleNonPinned.filter((session) => roots.has(session.cwd)),
+        };
       });
-  }, [archived, names, pinned, project, projects, sessions]);
+    return built.sort((left, right) => {
+      if (left.pinned !== right.pinned) return left.pinned ? -1 : 1;
+      return projectLabel(left.cwd, "", left.name ?? "").localeCompare(projectLabel(right.cwd, "", right.name ?? ""));
+    });
+  }, [defaultProject, projects, visibleNonPinned]);
 
   const pinnedRows = useMemo(
     () =>
@@ -89,31 +107,89 @@ export function SidebarPane({
     [archived, pinned, sessions],
   );
 
+  const recent = visibleNonPinned.slice(0, RECENT_TASK_LIMIT);
+
+  const startEdit = (group: ProjectGroup): void => {
+    setRemoving(null);
+    setEditing(group);
+  };
+
+  const startRemove = (group: ProjectGroup): void => {
+    setEditing(null);
+    setRemoving(group);
+  };
+
+  const saveProject = async (name: string | null, folders: string[]): Promise<string | null> => {
+    if (editing === null) return null;
+    if ((editing.name ?? null) !== name) {
+      const failure = await onRenameProject(editing.cwd, name);
+      if (failure !== null) return failure;
+    }
+    const previous = editing.folders;
+    if (previous.length !== folders.length || previous.some((folder, index) => folder !== folders[index])) {
+      const failure = await onSetProjectFolders(editing.cwd, folders);
+      if (failure !== null) return failure;
+    }
+    return null;
+  };
+
+  const confirmRemove = async (): Promise<string | null> => {
+    if (removing === null) return null;
+    return await onRemoveProject(removing.cwd);
+  };
+
   return (
-    <Sidebar
-      groups={groups}
-      recent={sessions}
-      pinned={pinnedRows}
-      archived={archived}
-      names={names}
-      activeId={activeId}
-      running={running}
-      alerts={alerts}
-      onNew={onNew}
-      onProject={onProject}
-      onAddProject={onAddProject}
-      manual={manual}
-      onManual={onManual}
-      onOpen={onOpen}
-      onRename={onRename}
-      onRemoveProject={onRemoveProject}
-      onPin={onPin}
-      onArchive={onArchive}
-      onSettings={onSettings}
-      onPlugins={onPlugins}
-      onScheduled={onScheduled}
-      onTasks={onTasks}
-      onSearch={onSearch}
-    />
+    <>
+      <Sidebar
+        groups={groups}
+        recent={recent}
+        pinnedRows={pinnedRows}
+        names={names}
+        filters={filters}
+        onFilters={setFilters}
+        activeId={activeId}
+        running={running}
+        alerts={alerts}
+        project={project}
+        defaultProject={defaultProject}
+        pinned={pinned}
+        archived={archived}
+        onNew={onNew}
+        onProject={onProject}
+        onAddProject={onAddProject}
+        onOpen={onOpen}
+        onPin={onPin}
+        onArchive={onArchive}
+        onEditProject={startEdit}
+        onRemoveProject={startRemove}
+        onPinProject={(group) => {
+          void onSetProjectPin(group.cwd, !group.pinned);
+        }}
+        onArchiveProject={(group) => {
+          void onArchiveProject(group.cwd);
+        }}
+        onSettings={onSettings}
+        onPlugins={onPlugins}
+        onScheduled={onScheduled}
+        onSearch={onSearch}
+      />
+      {editing === null ? null : (
+        <ProjectEditDialog
+          key={editing.cwd}
+          project={{ ...editing, label: projectLabel(editing.cwd, "", editing.name ?? "") }}
+          onClose={() => setEditing(null)}
+          onSave={saveProject}
+          onRemoveRequest={() => startRemove(editing)}
+        />
+      )}
+      {removing === null ? null : (
+        <ProjectRemoveDialog
+          key={removing.cwd}
+          name={projectLabel(removing.cwd, "", removing.name ?? "")}
+          onCancel={() => setRemoving(null)}
+          onConfirm={confirmRemove}
+        />
+      )}
+    </>
   );
 }

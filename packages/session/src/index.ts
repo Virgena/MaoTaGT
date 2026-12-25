@@ -71,8 +71,8 @@ export const definition: Definition = {
       return serially(keyOf(params), () => load(settings.root, params?.id, params?.cwd, settings.limits));
     },
 
-    save(params) {
-      return serially(keyOf(params), () =>
+    async save(params, ctx) {
+      const saved = await serially(keyOf(params), () =>
         save(
           settings.root,
           {
@@ -87,6 +87,8 @@ export const definition: Definition = {
           settings.limits,
         ),
       );
+      await ctx.channel.publish("session.saved", { id: saved.id, cwd: saved.cwd, updated_at: saved.updated_at }).catch(() => undefined);
+      return saved;
     },
 
     set_thinking(params) {

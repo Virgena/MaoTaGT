@@ -36,6 +36,8 @@ kind: "package-reference"
 | `register` | `{ path, name?, expected_revision? }` | 接受的视图。新路径追加 `{ path, name: name ?? null }`。已有路径重复注册是幂等的；省略 `name` 时保留已存名称。 |
 | `rename` | `{ path, name, expected_revision? }` | 接受的视图。`name` 必须是字符串或 `null`；去空白后为空则变成 `null`。未知路径返回 `-32602`。 |
 | `remove` | `{ path, expected_revision? }` | 接受的视图。只移除注册，并且是幂等的。会话和会话文件不受影响。 |
+| `set_project_pin` | `{ path, pinned, expected_revision? }` | 接受的视图。`true` 给项目加上置顶标记，`false` 移除标记。未知路径返回 `-32602`。 |
+| `set_folders` | `{ path, folders, expected_revision? }` | 接受的视图。额外的来源文件夹会去掉首尾空白、去重，并与主路径分开保存。未知路径返回 `-32602`。 |
 | `set_pin` | `{ session_id, pinned, expected_revision? }` | 接受的视图。`true` 把 id 移到 `pinned_sessions` 最前，并从 `archived_sessions` 移除；`false` 移除置顶。 |
 | `set_archive` | `{ session_id, archived, expected_revision? }` | 接受的视图。`true` 移除置顶并把 id 加入 `archived_sessions`；`false` 恢复，但不恢复原来的置顶。 |
 
@@ -55,13 +57,13 @@ kind: "package-reference"
 |---|---|
 | `schema_version` | 本版本写出的每份文档都是 `1`。 |
 | `revision` | 每次接受的修改都会加一。 |
-| `projects` | 按注册顺序保存的项目：`{ path, name }`，其中 `name` 是字符串或 `null`。 |
+| `projects` | 按注册顺序保存的项目：`{ path, name }`，其中 `name` 是字符串或 `null`，另可带 `pinned: true` 与 `folders: string[]`。 |
 | `pinned_sessions` | 会话 id，最近置顶的在最前。 |
 | `archived_sessions` | 归档的会话 id。置顶与归档集合互斥。 |
 
 ### 路径与会话语义
 
-项目路径只去掉首尾空白后保存。不做大小写归一、分隔符重写或符号链接解析，所以存储路径必须与会话的 `cwd` 精确相等，Web 侧栏才会把会话放进项目组。`cwd` 未注册的会话进入未分组。重新注册同一路径会重新归组已有会话，不重写它们的文档。
+项目路径只去掉首尾空白后保存。不做大小写归一、分隔符重写或符号链接解析，所以存储路径必须与会话的 `cwd` 精确相等，Web 侧栏才会把会话放进项目组。视图里的额外 `folders` 属于同一项目的来源文件夹，`cwd` 落在其中任一路径下的会话也会归入该项目组，而主 `path` 仍是新对话打开的位置。`cwd` 未注册的会话进入未分组。重新注册同一路径会重新归组已有会话，不重写它们的文档。
 
 ### 声明
 

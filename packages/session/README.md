@@ -40,6 +40,8 @@ Stored conversations: one JSON document per session and working directory, holdi
 
 A successful `delete` publishes `session.deleted` with `{ id, cwd }`. Jobs and schedules use this to cancel work owned by the deleted session.
 
+A successful `save` publishes `session.saved` with `{ id, cwd, updated_at }`. The Web page reloads an idle active session from this event, so a turn cancelled while it was still saving still reaches the transcript view.
+
 ### The document
 
 | Field | Meaning |

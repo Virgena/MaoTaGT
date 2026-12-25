@@ -40,6 +40,8 @@ kind: "package-reference"
 
 `delete` 成功时发布 `session.deleted`，载荷为 `{ id, cwd }`。jobs 与 schedule 用它取消已删除 session 拥有的工作。
 
+`save` 成功时发布 `session.saved`，载荷为 `{ id, cwd, updated_at }`。Web 页面收到这个事件后会在空闲的当前会话上重新加载，所以保存过程中被取消的一轮也能到达对话视图。
+
 ### 文档
 
 | 字段 | 含义 |

@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"embed"
+	"encoding/json"
 	"fmt"
 	"io/fs"
 	"log"
@@ -50,10 +51,47 @@ func (a *App) startup(ctx context.Context) {
 }
 
 func (a *App) Rpc(method string, params string) (string, error) {
+	if method == "workspace.pick" {
+		return a.pickWorkspace(params), nil
+	}
 	if a.launcher == nil {
 		return "", fmt.Errorf("MaoTa is not ready")
 	}
 	return a.launcher.rpc(method, params)
+}
+
+func pickReply(path *string, native bool) string {
+	payload, err := json.Marshal(map[string]any{
+		"result": map[string]any{"path": path, "native": native},
+	})
+	if err != nil {
+		return `{"result":{"path":null,"native":false}}`
+	}
+	return string(payload)
+}
+
+func (a *App) pickWorkspace(params string) string {
+	if a.ctx == nil {
+		return pickReply(nil, false)
+	}
+	var input struct {
+		DefaultPath string `json:"default_path"`
+	}
+	_ = json.Unmarshal([]byte(params), &input)
+	options := runtime.OpenDialogOptions{Title: "Select a project folder"}
+	if input.DefaultPath != "" {
+		if info, err := os.Stat(input.DefaultPath); err == nil && info.IsDir() {
+			options.DefaultDirectory = input.DefaultPath
+		}
+	}
+	chosen, err := runtime.OpenDirectoryDialog(a.ctx, options)
+	if err != nil {
+		return pickReply(nil, false)
+	}
+	if chosen == "" {
+		return pickReply(nil, true)
+	}
+	return pickReply(&chosen, true)
 }
 
 func (a *App) watchEvents() {

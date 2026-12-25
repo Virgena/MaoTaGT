@@ -41,23 +41,33 @@ export async function executeTurn(channel: Channel, entry: RunEntry, signal: Abo
   }
   const stream = await channel.stream("agent.loop", "run", loopParams(entry.input), { signal });
   let result: TurnResult | null = null;
-  for await (const chunk of stream) {
-    if (signal.aborted) {
-      stream.cancel();
-      throw new Error("turn cancelled");
+  const onAbort = (): void => {
+    stream.cancel();
+  };
+  if (signal.aborted) onAbort();
+  else signal.addEventListener("abort", onAbort, { once: true });
+  try {
+    for await (const chunk of stream) {
+      if (signal.aborted) {
+        stream.cancel();
+        break;
+      }
+      const event = eventOf(chunk, entry.id, entry.input.session_id, entry.input.source);
+      entry.emit(event);
+      if (event.type === "done") {
+        result = {
+          turn_id: entry.id,
+          session_id: entry.input.session_id,
+          text: event.text ?? "",
+          reason: event.reason ?? "completed",
+          steps: event.steps ?? 0,
+        };
+      }
     }
-    const event = eventOf(chunk, entry.id, entry.input.session_id, entry.input.source);
-    entry.emit(event);
-    if (event.type === "done") {
-      result = {
-        turn_id: entry.id,
-        session_id: entry.input.session_id,
-        text: event.text ?? "",
-        reason: event.reason ?? "completed",
-        steps: event.steps ?? 0,
-      };
-    }
+  } finally {
+    signal.removeEventListener("abort", onAbort);
   }
+  if (signal.aborted) throw new Error("turn cancelled");
   if (result === null) throw new Error("agent.loop ended without a done event");
   return result;
 }

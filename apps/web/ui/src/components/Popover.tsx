@@ -5,8 +5,10 @@ export function Popover({
   label,
   title,
   className,
+  panelClassName,
   align = "start",
   placement = "auto",
+  portalPlacement = "side",
   open,
   disabled,
   outside,
@@ -17,8 +19,10 @@ export function Popover({
   label: ReactNode;
   title: string;
   className?: string;
+  panelClassName?: string;
   align?: "start" | "end";
   placement?: "auto" | "up" | "down";
+  portalPlacement?: "side" | "below";
   open: boolean;
   disabled?: boolean;
   outside?: boolean;
@@ -92,6 +96,15 @@ export function Popover({
       const panelBox = panel.current?.getBoundingClientRect();
       if (anchor === undefined || panelBox === undefined) return;
       const gap = 8;
+      if (portalPlacement === "below") {
+        const top = anchor.bottom + 6 + panelBox.height <= window.innerHeight - gap
+          ? anchor.bottom + 6
+          : Math.max(gap, anchor.top - panelBox.height - 6);
+        const rawLeft = align === "end" ? anchor.right - panelBox.width : anchor.left;
+        const left = Math.max(gap, Math.min(rawLeft, window.innerWidth - panelBox.width - gap));
+        setPosition({ top, left });
+        return;
+      }
       const left = anchor.right + gap + panelBox.width <= window.innerWidth - gap
         ? anchor.right + gap
         : anchor.left - panelBox.width - gap;
@@ -111,7 +124,7 @@ export function Popover({
       window.removeEventListener("resize", place);
       window.removeEventListener("scroll", place, true);
     };
-  }, [open, outside]);
+  }, [open, outside, portalPlacement, align]);
 
   useEffect(() => {
     if (wasOpen.current && !open) {
@@ -126,7 +139,7 @@ export function Popover({
   const panelNode = open ? (
     <div
       ref={panel}
-      className={`popover-panel${align === "end" ? " is-end" : ""}${!outside && (placement === "down" || opening === "down") ? " is-down" : ""}${outside ? " is-portal" : ""}`}
+      className={`popover-panel${panelClassName === undefined ? "" : ` ${panelClassName}`}${align === "end" ? " is-end" : ""}${!outside && (placement === "down" || opening === "down") ? " is-down" : ""}${outside ? " is-portal" : ""}`}
       style={outside ? {
         top: position?.top ?? 0,
         left: position?.left ?? 0,

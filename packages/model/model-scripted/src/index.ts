@@ -9,6 +9,7 @@ interface Step {
   args?: unknown;
   usage?: unknown;
   delay_ms?: number;
+  pause_ms?: number;
   fail?: { status?: number; body?: string; retry_after_ms?: number };
 }
 
@@ -53,6 +54,9 @@ async function chat(_params: AdapterChatRequest, ctx: Parameters<NonNullable<Def
     for (const piece of pieces(planned.text)) {
       ctx.stream.push({ type: "delta", text: piece });
       await new Promise((resolve) => setImmediate(resolve));
+    }
+    if (typeof planned.pause_ms === "number" && planned.pause_ms > 0) {
+      await new Promise((resolve) => setTimeout(resolve, planned.pause_ms));
     }
     ctx.stream.push({
       type: "message",

@@ -86,8 +86,9 @@ writeFileSync(
     `  { tool = 'read', args = { file_path = 'note.txt' } },`,
     `  { text = 'the note says hi' },`,
     `  { text = 'the subagent read the note' },`,
-    "]",
-    "",
+    `  { text = 'partial answer that survives', pause_ms = 1500 },`,
+    `  { text = 'late answer', delay_ms = 1500 },`,
+    "]",    "",
     "[plugins.agent-core.config.thinking]",
     'medium = { tools = false }',
     "[plugins.model-router.config]",
@@ -125,7 +126,7 @@ export interface Frame {
 export const logs: string[] = [];
 export const kernel = await boot(config, {
   bin,
-  env: { ...process.env, MAOTA_HOME: home },
+  env: { ...process.env, MAOTA_HOME: home, MAOTA_DOCUMENTS_DIR: join(home, "Documents") },
   onLog: (line) => logs.push(`${String(line.level ?? "?")} ${String(line.message ?? JSON.stringify(line))}`),
 });
 
@@ -134,6 +135,7 @@ export const info = (await kernel.invoke("web", "info")) as {
   version: string;
   dev: boolean;
   sessions_dir: string | null;
+  default_project: string | null;
   levels: string[];
   thinking: Record<string, { model?: string; tools?: boolean }> | null;
 };

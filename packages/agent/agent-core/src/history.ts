@@ -62,7 +62,6 @@ export async function loadHistory(ctx: Call, sessionId: string, cwd: string | nu
     "session",
     "load",
     { id: sessionId, cwd: cwd ?? "" },
-    { signal: ctx.signal },
   )) as { messages?: Message[] };
   return Array.isArray(reply?.messages) ? reply.messages.map(modelMessage) : [];
 }
@@ -590,30 +589,25 @@ export async function persist(
         }
       : message
   );
-  await ctx.channel.call(
-    "session",
-    "save",
-    {
-      id: sessionId,
-      cwd: cwd ?? "",
-      title,
-      messages: traced,
-      model_route: route,
-      thinking,
-      ...(parent === null
-        ? {}
-        : {
-            parent: {
-              id: parent.parent_session_id,
-              cwd: cwd ?? "",
-              call_id: parent.parent_call_id ?? "",
-              type: parent.type,
-              description: parent.description,
-            },
-          }),
-    },
-    { signal: ctx.signal },
-  );
+  await ctx.channel.call("session", "save", {
+    id: sessionId,
+    cwd: cwd ?? "",
+    title,
+    messages: traced,
+    model_route: route,
+    thinking,
+    ...(parent === null
+      ? {}
+      : {
+          parent: {
+            id: parent.parent_session_id,
+            cwd: cwd ?? "",
+            call_id: parent.parent_call_id ?? "",
+            type: parent.type,
+            description: parent.description,
+          },
+        }),
+  });
 }
 
 export interface PersistTrace {

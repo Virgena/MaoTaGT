@@ -60,23 +60,32 @@ export async function chatStream(
   let final: Message | undefined;
   let usage: unknown;
   let failure: ModelFailureError | undefined;
-  for await (const chunk of stream) {
-    if (signal.aborted) break;
-    const event = chunk as {
-      type?: unknown;
-      text?: unknown;
-      message?: Message;
-      usage?: unknown;
-      failure?: unknown;
-      phase?: unknown;
-    } | null;
-    if (event?.type === "delta" && typeof event.text === "string") delta({ text: event.text });
-    else if (event?.type === "reasoning" && typeof event.text === "string") delta({ reasoning: event.text });
-    else if (event?.type === "retry" && event.phase === "scheduled") delta({ retract: kindOf(event.failure) });
-    else if (event?.type === "message" && event.message) {
-      final = event.message;
-      usage = event.usage;
-    } else if (event?.type === "error") failure = reported(event.failure, event);
+  const onAbort = (): void => {
+    stream.cancel();
+  };
+  if (signal.aborted) onAbort();
+  else signal.addEventListener("abort", onAbort, { once: true });
+  try {
+    for await (const chunk of stream) {
+      if (signal.aborted) break;
+      const event = chunk as {
+        type?: unknown;
+        text?: unknown;
+        message?: Message;
+        usage?: unknown;
+        failure?: unknown;
+        phase?: unknown;
+      } | null;
+      if (event?.type === "delta" && typeof event.text === "string") delta({ text: event.text });
+      else if (event?.type === "reasoning" && typeof event.text === "string") delta({ reasoning: event.text });
+      else if (event?.type === "retry" && event.phase === "scheduled") delta({ retract: kindOf(event.failure) });
+      else if (event?.type === "message" && event.message) {
+        final = event.message;
+        usage = event.usage;
+      } else if (event?.type === "error") failure = reported(event.failure, event);
+    }
+  } finally {
+    signal.removeEventListener("abort", onAbort);
   }
   const durationMs = Math.max(0, Date.now() - startedAt);
   if (!final) {

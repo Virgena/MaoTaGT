@@ -3,27 +3,41 @@ import { useCallback, useEffect, useState } from "react";
 const STORAGE_KEY = "maota.sidebar.sections";
 
 interface SidebarSections {
-  pinned: boolean;
-  recent: boolean;
-  projects: string[];
+  projectsOpen: boolean;
+  recentOpen: boolean;
+  pinnedOpen: boolean;
+  collapsedProjects: string[];
 }
 
 const DEFAULT_SECTIONS: SidebarSections = {
-  pinned: true,
-  recent: true,
-  projects: [],
+  projectsOpen: true,
+  recentOpen: true,
+  pinnedOpen: true,
+  collapsedProjects: [],
 };
 
 function storedSections(): SidebarSections {
   try {
-    const raw = JSON.parse(window.localStorage.getItem(STORAGE_KEY) ?? "null") as Partial<SidebarSections> | null;
+    const raw = JSON.parse(window.localStorage.getItem(STORAGE_KEY) ?? "null") as {
+      pinnedOpen?: unknown;
+      recentOpen?: unknown;
+      projectsOpen?: unknown;
+      collapsedProjects?: unknown;
+      pinned?: unknown;
+      recent?: unknown;
+      projects?: unknown;
+    } | null;
     if (raw === null) return DEFAULT_SECTIONS;
+    const collapsed = Array.isArray(raw.collapsedProjects)
+      ? raw.collapsedProjects
+      : Array.isArray(raw.projects)
+        ? raw.projects
+        : [];
     return {
-      pinned: raw.pinned !== false,
-      recent: raw.recent !== false,
-      projects: Array.isArray(raw.projects)
-        ? raw.projects.filter((item): item is string => typeof item === "string")
-        : [],
+      projectsOpen: raw.projectsOpen !== false,
+      recentOpen: raw.recentOpen !== undefined ? raw.recentOpen === true : raw.recent !== false,
+      pinnedOpen: raw.pinnedOpen !== undefined ? raw.pinnedOpen === true : raw.pinned !== false,
+      collapsedProjects: collapsed.filter((item): item is string => typeof item === "string"),
     };
   } catch {
     return DEFAULT_SECTIONS;
@@ -40,16 +54,20 @@ export function useSidebarSections() {
     }
   }, [sections]);
 
-  const toggleSection = useCallback((key: "pinned" | "recent"): void => {
-    setSections((current) => ({ ...current, [key]: !current[key] }));
+  const toggleSection = useCallback((key: "projects" | "recent" | "pinned"): void => {
+    setSections((current) => {
+      if (key === "projects") return { ...current, projectsOpen: !current.projectsOpen };
+      if (key === "recent") return { ...current, recentOpen: !current.recentOpen };
+      return { ...current, pinnedOpen: !current.pinnedOpen };
+    });
   }, []);
 
   const toggleProject = useCallback((cwd: string): void => {
     setSections((current) => ({
       ...current,
-      projects: current.projects.includes(cwd)
-        ? current.projects.filter((item) => item !== cwd)
-        : [...current.projects, cwd],
+      collapsedProjects: current.collapsedProjects.includes(cwd)
+        ? current.collapsedProjects.filter((item) => item !== cwd)
+        : [...current.collapsedProjects, cwd],
     }));
   }, []);
 

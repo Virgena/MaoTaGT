@@ -13,6 +13,8 @@ const OWNER_ONLY = 0o600;
 export interface WorkspaceProject {
   path: string;
   name: string | null;
+  pinned?: boolean;
+  folders?: string[];
 }
 
 export interface WorkspaceView {
@@ -56,13 +58,32 @@ function projectsOf(value: unknown): WorkspaceProject[] {
   const projects: WorkspaceProject[] = [];
   for (const item of value) {
     if (item === null || typeof item !== "object" || Array.isArray(item)) throw new CallError(-32603, "workspaces.json has an invalid project");
-    const raw = item as { path?: unknown; name?: unknown };
+    const raw = item as { path?: unknown; name?: unknown; pinned?: unknown; folders?: unknown };
     if (typeof raw.path !== "string" || raw.path.trim() === "") throw new CallError(-32603, "workspaces.json has a project without a path");
     if (raw.name !== null && raw.name !== undefined && typeof raw.name !== "string") {
       throw new CallError(-32603, "workspaces.json has a project with an invalid name");
     }
+    if (raw.pinned !== undefined && typeof raw.pinned !== "boolean") {
+      throw new CallError(-32603, "workspaces.json has a project with an invalid pinned flag");
+    }
+    if (raw.folders !== undefined && !Array.isArray(raw.folders)) {
+      throw new CallError(-32603, "workspaces.json has a project with invalid folders");
+    }
     if (projects.some((project) => project.path === raw.path)) continue;
-    projects.push({ path: raw.path, name: typeof raw.name === "string" && raw.name !== "" ? raw.name : null });
+    const folders: string[] = [];
+    for (const folder of (raw.folders ?? []) as unknown[]) {
+      if (typeof folder !== "string" || folder.trim() === "") {
+        throw new CallError(-32603, "workspaces.json has a project with an invalid folder");
+      }
+      const trimmed = folder.trim();
+      if (trimmed !== raw.path && !folders.includes(trimmed)) folders.push(trimmed);
+    }
+    projects.push({
+      path: raw.path,
+      name: typeof raw.name === "string" && raw.name !== "" ? raw.name : null,
+      ...(raw.pinned === true ? { pinned: true } : {}),
+      ...(folders.length === 0 ? {} : { folders }),
+    });
   }
   return projects;
 }

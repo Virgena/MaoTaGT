@@ -8,6 +8,7 @@ import { fileURLToPath } from "node:url";
 import { CallError, runPlugin, type Channel, type Definition, type Route } from "@maota/plugin-kit";
 
 import { createBridge, type Bridge } from "./bridge.ts";
+import { pickDirectory } from "./dirs.ts";
 import type { AppInfo, HostCatalog } from "./protocol.ts";
 
 const UI = fileURLToPath(new URL("../ui/", import.meta.url));
@@ -152,7 +153,7 @@ async function rpc(request: IncomingMessage, response: ServerResponse): Promise<
       method === "app.info"
         ? await info()
         : method === "workspace.pick"
-          ? { path: null }
+          ? await pickDirectory(params.default_path)
           : await bridge.handle(method, params);
     json(response, { result: result ?? null });
   } catch (error) {

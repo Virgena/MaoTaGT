@@ -43,6 +43,9 @@ await check("app.info", async () => {
     appInfo.sessions_dir?.startsWith(home) === true,
     `sessions dir should live under MAOTA_HOME, got ${appInfo.sessions_dir}`,
   );
+  const defaultProject = join(home, "Documents", "maota-work");
+  assert.equal(appInfo.default_project, defaultProject, "the default project should live under the documents folder");
+  assert.ok(existsSync(defaultProject), "the default project folder should be created");
   assert.deepEqual((await call("sessions.list")).sessions, [], "a fresh home should list no sessions");
 });
 
@@ -165,6 +168,21 @@ await check("workspace", async () => {
   assert.deepEqual(removed.projects, [], "removing a workspace should remove only its registration");
   const readded = await call("workspace.register", { path: home, expected_revision: removed.revision });
   assert.equal(readded.projects[0]?.path, home, "re-registering the same path should restore the group");
+  const pinnedProject = await call("workspace.set_project_pin", { path: home, pinned: true, expected_revision: readded.revision });
+  assert.equal(pinnedProject.projects[0]?.pinned, true, "a project should be pinned");
+  const extraFolder = join(home, "extra");
+  mkdirSync(extraFolder);
+  const folded = await call("workspace.set_folders", {
+    path: home,
+    folders: [extraFolder, extraFolder, home],
+    expected_revision: pinnedProject.revision,
+  });
+  assert.deepEqual(folded.projects[0]?.folders, [extraFolder], "source folders should drop duplicates and the primary path");
+  const renamed = await call("workspace.rename", { path: home, name: "Renamed", expected_revision: folded.revision });
+  assert.equal(renamed.projects[0]?.name, "Renamed");
+  assert.equal(renamed.projects[0]?.pinned, true, "renaming should keep the project pin");
+  assert.deepEqual(renamed.projects[0]?.folders, [extraFolder], "renaming should keep source folders");
+  await call("workspace.remove", { path: home, expected_revision: renamed.revision });
 });
 
 await check("session thinking", async () => {
@@ -514,6 +532,38 @@ await check("subagent: the child runs, and the page hears it under the parent's 
     0,
     "a subagent is never sent the skill catalog",
   );
+});
+
+await check("cancelling a turn keeps the transcript", async () => {
+  const id = await turn("smoke-cancel", "write a partial answer", project);
+  await waitFor((event) => event.event === "text" && event.turn_id === id);
+  await sleep(80);
+  const partial = textOf(id);
+  assert.ok(partial.length > 0, "the turn should stream before it is cancelled");
+  await call("chat.cancel", { turn_id: id });
+  await waitFor((event) => event.event === "turn.cancelled" && event.turn_id === id);
+  await waitFor((event) => event.event === "session.saved" && event.session_id === "smoke-cancel");
+  const loaded = await call("sessions.load", { id: "smoke-cancel", cwd: project });
+  const rows = loaded.messages.filter((message: { source?: unknown }) => !isCatalog(message));
+  assert.equal(rows[0]?.role, "user", "the cancelled turn should keep the user message");
+  assert.equal(rows[0]?.content, "write a partial answer");
+  assert.equal(rows[1]?.role, "assistant", "the cancelled turn should keep the partial reply");
+  assert.equal(rows[1]?.content, partial);
+  assert.equal(loaded.dangling, false, "a cancelled turn with a partial reply is not dangling");
+});
+
+await check("cancelling before the first token still keeps the prompt", async () => {
+  const id = await turn("smoke-cancel-early", "prompt before cancel", project);
+  await waitFor((event) => event.event === "turn.start" && event.turn_id === id);
+  await waitFor((event) => event.event === "session.saved" && event.session_id === "smoke-cancel-early");
+  await call("chat.cancel", { turn_id: id });
+  await waitFor((event) => event.event === "turn.cancelled" && event.turn_id === id);
+  await sleep(100);
+  const loaded = await call("sessions.load", { id: "smoke-cancel-early", cwd: project });
+  const rows = loaded.messages.filter((message: { source?: unknown }) => !isCatalog(message));
+  assert.equal(rows[0]?.role, "user", "a prompt cancelled before the first token should still be stored");
+  assert.equal(rows[0]?.content, "prompt before cancel");
+  assert.equal(loaded.dangling, true, "a prompt without a reply stays dangling");
 });
 
 await check("models: provider and model persist", async () => {
