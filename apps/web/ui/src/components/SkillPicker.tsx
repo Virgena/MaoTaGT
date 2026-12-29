@@ -50,7 +50,7 @@ export function SkillPicker({
     };
   }, [open, cwd]);
 
-  const usable = skills.filter((skill) => skill.invocation.userInvocable && skill.invocation.modelInvocable);
+  const usable = skills.filter((skill) => skill.invocation.userInvocable);
   const needle = query.trim().toLowerCase();
   const hits = usable.filter((skill) => `${skill.name} ${skill.description}`.toLowerCase().includes(needle));
   const activeIndex = hits.length === 0 ? -1 : Math.min(active, hits.length - 1);

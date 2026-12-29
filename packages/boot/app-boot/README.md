@@ -55,7 +55,10 @@ This section explains how the two resolvers work; the inputs they accept are cov
 
 | File | Role |
 |---|---|
-| [`src/index.ts`](src/index.ts) | `repoRoot`, `PROFILE_TEMPLATES`, `profileDir`, `ensureProfile`, `bundlesOfProfile`, `rowsOfBundles`, `resolvedRowsOfBundles`, `BundlePluginRow`, `renderConfig`, `entryOf`, `maotaHome`, `resolveConfigPath`, `resolveKernelBin` and the option types |
+| [`src/index.ts`](src/index.ts) | `PROFILE_TEMPLATES`, `profileDir`, `ensureProfile`, `bundlesOfProfile`, `rowsOfBundles`, `resolvedRowsOfBundles`, `BundlePluginRow`, `renderConfig`, `resolveDirectoryRows`, `maotaHome`, `resolveConfigPath`, `resolveKernelBin` and the option types |
+| [`src/packages.ts`](src/packages.ts) | `repoRoot`, `resolvePackageDir`, `packageDir`, `entryOf`, `resolveBundleDir`; package resolution falls back from node_modules to `link:` and `file:` dependencies |
+| [`src/profile.ts`](src/profile.ts) | `profileExists`, `choosePluginProfile`, `layerConfig`, `profileOverrides`, and profile lock helpers |
+| [`src/plugin-set.ts`](src/plugin-set.ts) | `checkRows`: spawns plugin entries with `--check` through a bare `@maota/plugin-kit` preload and reports missing services and duplicate capability providers |
 
 ### First-run generation
 
@@ -64,6 +67,8 @@ The module never reads a config file: layering (`extends`, later keys winning, t
 Four facts bound this module. Resolution is not validation: the kernel's own `--check` is the only thing that says a config is valid. The last kernel fallback is Windows-shaped, hard-coding the `.exe` suffix and the `debug` profile. A plugin is mounted only through a bundle, so adding a package to the repository does not run it until a bundle lists it. And there is no settings or credential layer, because session roots still belong to the session plugin.
 
 Rows carry provenance. A row that another bundle or a patch updates keeps the bundle and root that own it and records the overriding bundle in `overriddenBy`, and an insert that replaces an existing id records the same. `SHIPPED_BUNDLES` names the bundles that ship with MaoTa (`@maota/base` and `@maota/web-bundle`); `resolveBundleRows` also returns `official`, the rows those bundles define on their own. The runtime compares the effective row with the official row and starts the official one when an overriding row fails, which is documented in [Plugins](../../../docs/user/plugins.md).
+
+A profile or bundle may declare a local dependency as `link:` or `file:` pointing at a directory with a matching package name. Resolution checks node_modules first and then that declaration, and an entry resolves from the linked package's `exports["."]`, `main`, or `index.js`, so a user bundle directory works without pnpm or node_modules links. `resolveDirectoryRows` applies the same patch, ownership and compatibility checks to one bundle directory for `maota plugin check`. Profile helpers share the layered `extends` reader with the runtime, select `serve` for plugin commands, and manage `<profileDir>/.runtime.lock` so one runtime serves a profile at a time.
 
 -----
 

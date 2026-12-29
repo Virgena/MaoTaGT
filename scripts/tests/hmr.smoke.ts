@@ -55,12 +55,14 @@ const local = join(dir, "one", "local.ts");
 const one = join(dir, "one", "main.ts");
 const two = join(dir, "two", "main.ts");
 const ignored = join(dir, "node_modules", "ignored.js");
+const client = join(dir, "one", "client.js");
 
 writeFileSync(kit, "export const kit = 1;\n");
 writeFileSync(local, 'import "../shared/kit.ts";\nexport const local = 1;\n');
 writeFileSync(one, pluginSource("smoke.one", ["./local.ts", "../shared/kit.ts"]));
 writeFileSync(two, pluginSource("smoke.two", ["../shared/kit.ts"]));
 writeFileSync(ignored, "export const ignored = 1;\n");
+writeFileSync(client, "export const client = 1;\n");
 
 const config = join(dir, "blmoadll.toml");
 writeFileSync(
@@ -116,6 +118,12 @@ writeFileSync(ignored, "export const ignored = 2;\n");
 await sleep(700);
 assert.equal(changed.length, quietChanged, "an ignored directory publishes no dev.source.changed");
 assert.equal(started.length, quietStarted, "an ignored directory triggers no restart");
+
+started.length = 0;
+writeFileSync(client, "export const client = 2;\n");
+await until(() => mine().some((event) => event.plugin === "one"), "a sibling file restart");
+await sleep(500);
+assert.deepEqual(mine().map((event) => event.plugin), ["one"], "a file under the plugin entry directory restarts that plugin");
 
 assert.equal(await kernel.shutdown("kernel_exit"), 0);
 console.log("hmr ok: module graph maps a change to exactly the plugins that import it");

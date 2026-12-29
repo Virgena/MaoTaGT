@@ -248,13 +248,26 @@ export function textOf(error: unknown): string {
 /// untagged: sharing the graph with other plugins is the point of one host.
 let hooksInstalled = false;
 
+function pluginKitUrl(): string | null {
+  try {
+    const entry = nodeModule.createRequire(import.meta.url).resolve("@maota/plugin-kit");
+    return pathToFileURL(entry).href;
+  } catch {
+    return null;
+  }
+}
+
 function installReloadHooks(): void {
   if (hooksInstalled) return;
   const register = (nodeModule as { registerHooks?: (hooks: unknown) => unknown }).registerHooks;
   if (typeof register !== "function") return;
   hooksInstalled = true;
+  const kit = pluginKitUrl();
   register({
     resolve(specifier: string, context: { parentURL?: string }, nextResolve: (specifier: string, context: unknown) => { url: string }) {
+      if (specifier === "@maota/plugin-kit" && kit !== null) {
+        return { url: kit, shortCircuit: true };
+      }
       const parent = context.parentURL;
       if (parent === undefined) return nextResolve(specifier, context);
       const carried = tagOf(parent);

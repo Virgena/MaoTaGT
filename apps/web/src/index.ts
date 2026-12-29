@@ -10,6 +10,7 @@ import { CallError, runPlugin, type Channel, type Definition, type Route } from 
 import { createBridge, type Bridge } from "./bridge.ts";
 import { pickDirectory } from "./dirs.ts";
 import type { AppInfo, HostCatalog } from "./protocol.ts";
+import { isWebSlot } from "./slots.ts";
 
 const UI = fileURLToPath(new URL("../ui/", import.meta.url));
 const DIST = fileURLToPath(new URL("../dist/", import.meta.url));
@@ -206,22 +207,42 @@ interface UiDescription {
   script?: string;
 }
 
-function readUiDescription(raw: unknown): UiDescription | null {
-  if (raw === null || typeof raw !== "object" || Array.isArray(raw)) return null;
+function readUiDescription(raw: unknown): { description: UiDescription | null; problem: string } {
+  if (raw === null || typeof raw !== "object" || Array.isArray(raw)) {
+    return { description: null, problem: "describe returned an unreadable contribution" };
+  }
   const input = raw as Record<string, unknown>;
-  if (typeof input.slot !== "string" || input.slot.trim() === "") return null;
-  if (typeof input.id !== "string" || input.id.trim() === "") return null;
-  if (input.priority !== undefined && typeof input.priority !== "number") return null;
-  if (input.order !== undefined && typeof input.order !== "number") return null;
-  if (input.title !== undefined && typeof input.title !== "string") return null;
-  if (input.script !== undefined && typeof input.script !== "string") return null;
+  if (typeof input.slot !== "string" || input.slot.trim() === "") {
+    return { description: null, problem: "describe returned an unreadable contribution" };
+  }
+  if (typeof input.id !== "string" || input.id.trim() === "") {
+    return { description: null, problem: "describe returned an unreadable contribution" };
+  }
+  if (input.priority !== undefined && typeof input.priority !== "number") {
+    return { description: null, problem: "describe returned an unreadable contribution" };
+  }
+  if (input.order !== undefined && typeof input.order !== "number") {
+    return { description: null, problem: "describe returned an unreadable contribution" };
+  }
+  if (input.title !== undefined && typeof input.title !== "string") {
+    return { description: null, problem: "describe returned an unreadable contribution" };
+  }
+  if (input.script !== undefined && typeof input.script !== "string") {
+    return { description: null, problem: "describe returned an unreadable contribution" };
+  }
+  if (!isWebSlot(input.slot)) {
+    return { description: null, problem: `unknown slot ${JSON.stringify(input.slot)}` };
+  }
   return {
-    slot: input.slot,
-    id: input.id,
-    ...(input.priority === undefined ? {} : { priority: input.priority }),
-    ...(input.order === undefined ? {} : { order: input.order }),
-    ...(input.title === undefined ? {} : { title: input.title }),
-    ...(input.script === undefined ? {} : { script: input.script }),
+    description: {
+      slot: input.slot,
+      id: input.id,
+      ...(input.priority === undefined ? {} : { priority: input.priority }),
+      ...(input.order === undefined ? {} : { order: input.order }),
+      ...(input.title === undefined ? {} : { title: input.title }),
+      ...(input.script === undefined ? {} : { script: input.script }),
+    },
+    problem: "",
   };
 }
 
@@ -235,12 +256,12 @@ async function listUiContributions(source: Channel | null): Promise<{
   for (const [capability, meta] of uiContributions) {
     try {
       const raw = await source.call(capability, "describe", {});
-      const description = readUiDescription(raw);
-      if (description === null) {
-        problems.push(`${capability}: describe returned an unreadable contribution`);
+      const parsed = readUiDescription(raw);
+      if (parsed.description === null) {
+        problems.push(`${capability}: ${parsed.problem}`);
         continue;
       }
-      entries.push({ ...description, capability, provider: meta.provider });
+      entries.push({ ...parsed.description, capability, provider: meta.provider });
     } catch (error) {
       problems.push(`${capability}: ${messageOf(error)}`);
     }

@@ -26,11 +26,12 @@
 | `maota check` | 只检查：跑内核自己的 `--check`，把它的退出码透传出去。 |
 | `maota jobs list\|show\|kill` | 查看或停止当前会话的后台任务。 |
 | `maota cron list\|add\|update\|remove\|run\|pause\|resume` | 管理持久计划。`add` 与 `update` 接收 JSON 对象。 |
-| `maota plugin add\|remove\|update\|why` | 通过 profile 内的 pnpm 安装、移除、更新或检查组合包。 |
+| `maota plugin init\|add\|remove\|dev\|check\|update\|why` | 初始化用户组合包、链接本地组合包、热开发、检查插件，或管理 profile 组合包。 |
+| `maota doctor` | 离线报告 profile、组合包、行、插件检查、hmr 配置与 profile 锁。 |
 | `maota --help` | 打印用法并退出 0。 |
 | `maota --version` | 打印 `maota <版本>` 并退出 0。 |
 
-由第一个位置参数决定模式：`serve` 与 `check` 后面不能再带参数；`jobs` 与 `cron` 接收一个 action 及其参数；其它位置参数算一次性问句，后面的参数用空格拼起来。
+由第一个位置参数决定模式：`serve`、`check` 与 `doctor` 后面不能再带参数；`jobs`、`cron` 与 `plugin` 接收一个 action 及其参数；其它位置参数算一次性问句，后面的参数用空格拼起来。
 `maota check` 打印的就是内核打印的内容。内核因为某个 inject 或 registration service 没有提供者而扣住的插件、以及用 `disabled = true` 关掉的行，都只算警告：check 仍然退出 0，报告用 `disabled` 与 `blocked` 两个字段列出它们（内核在 `docs/PROTOCOL.md` 第 14.1 节记录这两个字段）。
 
 子代理的活发生在派出它的那一轮里面，所以 CLI 把它缩进打印，而不是揉进这一轮自己的输出：本轮驱动的会话所对应的每条 `agent.subagent.*` 事件都变成一行，例如 `  [explore sub-3f2a] -> read src/a.ts`。子代理别的东西都不上终端，它的答案仍然以那次 `task` 调用的结果形式回来。
@@ -47,16 +48,25 @@
 
 ## 插件组合包
 
-`maota plugin --profile <name> add <spec>` 用 profile 内的 pnpm 安装组合包，写入 profile 的 `dependencies`；如果包声明了 `maota.bundle.patch`，还会加入 `maota.profile.bundles`。`remove` 会同时撤销这两项。`update` 转发给 pnpm 并重新同步组合包声明。`why` 原样转发。相对路径以调用目录为锚点，`pnpm` 必须在 `PATH` 上。
+插件命令选择 profile（显式 `--profile`，否则 `serve`），并打印选中的 profile 与目录。
+
+- `maota plugin init <dir>` 生成一个 bundle 包和 `plugin/` 插件包，带 `link:./plugin` 依赖与可运行的 `ui.<slug>` 贡献。
+- `maota plugin add <dir>` 不依赖 pnpm 把本地 bundle 目录链接进 profile：写入 `link:` 依赖并把组合包加入 `maota.profile.bundles`。`remove` 撤销两项并重新生成配置。注册表或 git 规格仍通过 profile 内 pnpm 安装，此时 `pnpm` 必须在 `PATH` 上。
+- `maota plugin dev <dir>` 链接组合包，并在 profile 的 `blmoadll.local.toml` 写入一个带标记的托管块，打开 `hmr` 行并把插件入口目录加入它的 `config.roots`。`--stop` 移除这个块。运行中的应用会经配置监听重新协调；若之前没有运行 hmr，需要重启一次应用。
+- `maota plugin check [dir]` 解析选中 profile 的行（或一个 bundle 目录，并与 profile 的服务合并），用 `--check` 运行每个启用的入口，报告缺失的 inject/registration 服务与重复的 capability 提供者。
+- `maota plugin update` 与 `why` 转发给 pnpm；`update` 会同步组合包声明。
+
+`maota doctor [--profile <name>] [--json] [--no-check]` 是离线的完整检查：profile 与配置路径、组合包与生效行（禁用、覆盖、官方回退）、入口解析、插件检查、hmr 配置以及 profile 锁持有者。有问题或锁被存活进程占用时退出 1，用法错误退出 2。`maota check` 保持内核的配置级语义。
 
 ## 选项
 
 | 选项 | 含义 |
 |---|---|
-| `--profile <name>` | 启动哪个 profile：`serve` 子命令用 `serve`，其余用 `default`。 |
+| `--profile <name>` | 启动哪个 profile：`serve`、`doctor` 与 `plugin` 命令用 `serve`，其余用 `default`。 |
 | `--kernel <bin>` | 要拉起来的内核二进制。 |
 | `--session <id>` | 会话 id，缺省 `cli`。 |
-| `--json` | 只在 `check` 下有效：让内核输出 JSON 报告。 |
+| `--json` | `check` 或 `doctor`：输出 JSON 报告。 |
+| `--no-check` | 仅 `doctor`：跳过用 `--check` 启动插件入口。 |
 | `-h`, `--help` | 打印用法并退出 0。 |
 | `-v`, `--version` | 打印版本并退出 0。 |
 

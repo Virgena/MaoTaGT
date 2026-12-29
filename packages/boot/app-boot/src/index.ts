@@ -1,14 +1,35 @@
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
-import { createRequire } from "node:module";
 import { homedir } from "node:os";
-import { dirname, join } from "node:path";
+import { join, resolve } from "node:path";
 
 import { PROTOCOL_VERSION } from "@maota/plugin-kit";
 import { kernel as installedKernel } from "@virgena/blmoadll";
 import { satisfies } from "semver";
 import { parse } from "smol-toml";
 
-export const repoRoot = join(import.meta.dirname, "..", "..", "..", "..");
+import { entryOf, packageDir, repoRoot, resolveBundleDir } from "./packages.ts";
+
+export { entryOf, packageDir, repoRoot, resolveBundleDir } from "./packages.ts";
+export {
+  acquireProfileLock,
+  choosePluginProfile,
+  layerConfig,
+  profileExists,
+  profileLockPath,
+  profileLockStatus,
+  profileOverrides,
+  readProfileLock,
+} from "./profile.ts";
+export { checkRows } from "./plugin-set.ts";
+export type {
+  CheckRowInput,
+  CheckRowsOptions,
+  CheckRowsResult,
+  CheckedRow,
+  PluginCheckInject,
+  PluginCheckReport,
+} from "./plugin-set.ts";
+export type { ProfileLockRecord, ProfileLockStatus, ProfileOverride } from "./profile.ts";
 
 export interface ConfigChoice {
   explicit?: string | undefined;
@@ -127,43 +148,6 @@ export function profileDir(home: string, profile: string): string {
   return join(home, PROFILES, profile);
 }
 
-function requireFrom(root: string) {
-  return createRequire(join(root, "package.json"));
-}
-
-export function packageDir(name: string, root: string = repoRoot): string {
-  try {
-    return dirname(requireFrom(root).resolve(`${name}/package.json`));
-  } catch (error) {
-    throw new Error(`maota: cannot find ${name} from ${root}: ${messageOf(error)}`);
-  }
-}
-
-export function entryOf(name: string, root: string = repoRoot): string {
-  try {
-    return requireFrom(root).resolve(name);
-  } catch (error) {
-    throw new Error(`maota: cannot resolve the entry of ${name} from ${root}: ${messageOf(error)}`);
-  }
-}
-
-function packageDirFromAnchor(anchor: string, name: string): string | undefined {
-  try {
-    return dirname(createRequire(anchor).resolve(`${name}/package.json`));
-  } catch {
-    return undefined;
-  }
-}
-
-export function resolveBundleDir(name: string, installAnchor: string, profileDirPath: string): string {
-  const anchors = [join(installAnchor, "package.json"), join(profileDirPath, "package.json")];
-  for (const anchor of anchors) {
-    const dir = packageDirFromAnchor(anchor, name);
-    if (dir !== undefined) return dir;
-  }
-  throw new Error(`maota: cannot resolve bundle ${name} from ${installAnchor} or ${profileDirPath}`);
-}
-
 export function bundlesOfProfile(dir: string, profile: string): readonly string[] {
   const manifest = join(dir, "package.json");
   if (existsSync(manifest)) {
@@ -252,6 +236,16 @@ function validateRowsOwned(bundle: string, manifest: BundleManifest, patches: re
   }
 }
 
+function loadBundleAt(bundle: string, root: string, installAnchor: string): LoadedBundle {
+  const manifest = readJson(join(root, "package.json")) as BundleManifest;
+  const path = manifest.maota?.bundle?.patch;
+  if (typeof path !== "string" || path === "") throw new Error(`${bundle}: package.json declares no maota.bundle.patch`);
+  validateCompatibility(bundle, manifest, installAnchor);
+  const patches = readPatches(join(root, path), bundle);
+  validateRowsOwned(bundle, manifest, patches);
+  return { name: bundle, root, patches };
+}
+
 async function loadBundles(
   bundles: readonly string[],
   installAnchor: string,
@@ -262,18 +256,21 @@ async function loadBundles(
   for (const bundle of bundles) {
     try {
       const root = resolveBundleDir(bundle, installAnchor, profileDirPath);
-      const manifest = readJson(join(root, "package.json")) as BundleManifest;
-      const path = manifest.maota?.bundle?.patch;
-      if (typeof path !== "string" || path === "") throw new Error(`${bundle}: package.json declares no maota.bundle.patch`);
-      validateCompatibility(bundle, manifest, installAnchor);
-      const patches = readPatches(join(root, path), bundle);
-      validateRowsOwned(bundle, manifest, patches);
-      layers.push({ name: bundle, root, patches });
+      layers.push(loadBundleAt(bundle, root, installAnchor));
     } catch (error) {
       warnings.push(`${bundle}: ${messageOf(error)}`);
     }
   }
   return { layers, warnings };
+}
+
+export async function resolveDirectoryRows(dir: string, installAnchor: string = repoRoot): Promise<BundleRows> {
+  const root = resolve(dir);
+  const manifest = readJson(join(root, "package.json")) as BundleManifest & { name?: unknown };
+  const name = typeof manifest.name === "string" && manifest.name !== "" ? manifest.name : root;
+  const layer = loadBundleAt(name, root, installAnchor);
+  const applied = applyPluginPatches([], layer.patches, layer.name, layer.root);
+  return { rows: applied.rows, warnings: applied.warnings, official: [] };
 }
 
 export function applyPluginPatches(

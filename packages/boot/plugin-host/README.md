@@ -72,7 +72,7 @@ Four boundaries are worth knowing before changing this package:
 
 ### How a load becomes a plugin
 
-`$/host/load` records the plugin and its canonical entry, announces `$/host/loading`, and imports the entry inside an `AsyncLocalStorage` scope that names the plugin. The plugin module calls `runPlugin`, as it always did; `plugin-kit`'s adapter compares the calling module with the entry, and only a match takes the slot. A dependency that calls `runPlugin` from its own top level is therefore inert instead of stealing the slot. When the import returns, the host answers the kernel only if a definition was adopted.
+`$/host/load` records the plugin and its canonical entry, announces `$/host/loading`, and imports the entry inside an `AsyncLocalStorage` scope that names the plugin. The plugin module calls `runPlugin`, as it always did; `plugin-kit`'s adapter compares the calling module with the entry, and only a match takes the slot. A dependency that calls `runPlugin` from its own top level is therefore inert instead of stealing the slot. When the import returns, the host answers the kernel only if a definition was adopted. A bare `@maota/plugin-kit` import maps to the host's own installed copy at its canonical untagged URL, so a plugin outside the installation directory resolves the kit without a hardcoded path and every plugin shares one kit instance.
 
 ### Why a reload can see new code
 

@@ -2,11 +2,13 @@
 /// layer applied on top. The kernel hands the plugin rows to this process, so
 /// discovery happens here and nowhere else.
 
-import { existsSync, readFileSync } from "node:fs";
-import { dirname, resolve } from "node:path";
-
-import { bundlesOfProfile, entryOf, resolveBundleRows } from "@maota/app-boot";
-import { parse } from "smol-toml";
+import {
+  bundlesOfProfile,
+  entryOf,
+  layerConfig,
+  profileOverrides,
+  resolveBundleRows,
+} from "@maota/app-boot";
 
 export interface RowFallback {
   name: string;
@@ -33,11 +35,6 @@ export interface Limits {
   windowMs: number;
 }
 
-interface Override {
-  disabled?: boolean;
-  config?: Record<string, unknown>;
-}
-
 function isTable(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
@@ -51,45 +48,9 @@ function merge(base: Record<string, unknown>, over: Record<string, unknown>): Re
   return out;
 }
 
-/// Follows `extends` (a string or an array) and merges base first, this file
-/// last: tables key by key, arrays replaced whole, exactly the kernel's rule.
-function layered(path: string, seen: Set<string> = new Set()): Record<string, unknown> {
-  const real = resolve(path);
-  if (seen.has(real) || !existsSync(real)) return {};
-  seen.add(real);
-  let table: Record<string, unknown>;
-  try {
-    const parsed = parse(readFileSync(real, "utf8"));
-    table = isTable(parsed) ? parsed : {};
-  } catch {
-    return {};
-  }
-  const extendsList = table["extends"];
-  const parents = typeof extendsList === "string" ? [extendsList] : Array.isArray(extendsList) ? extendsList : [];
-  let merged: Record<string, unknown> = {};
-  for (const parent of parents) {
-    if (typeof parent === "string") merged = merge(merged, layered(resolve(dirname(real), parent), seen));
-  }
-  return merge(merged, table);
-}
-
-function overrides(configPath: string): Map<string, Override> {
-  const found = new Map<string, Override>();
-  const plugins = layered(configPath)["plugins"];
-  if (!isTable(plugins)) return found;
-  for (const [id, row] of Object.entries(plugins)) {
-    if (!isTable(row)) continue;
-    const override: Override = {};
-    if (typeof row["disabled"] === "boolean") override.disabled = row["disabled"];
-    if (isTable(row["config"])) override.config = row["config"];
-    if (override.disabled !== undefined || override.config !== undefined) found.set(id, override);
-  }
-  return found;
-}
-
 /// The `[runtime]` row of the same layered config the kernel handed us.
 export function limitsFrom(configPath: string): Limits {
-  const runtime = layered(configPath)["runtime"];
+  const runtime = layerConfig(configPath)["runtime"];
   const table = isTable(runtime) ? runtime : {};
   const restarts = typeof table["host_restarts"] === "number" ? table["host_restarts"] : 3;
   const windowMs =
@@ -133,7 +94,7 @@ export async function discover(
   const bundles = bundlesOfProfile(profileDir, profile);
   const resolved = await resolveBundleRows(bundles, installAnchor, profileDir);
   for (const warning of resolved.warnings) process.stderr.write(`runtime: skipped ${warning}\n`);
-  const machine = overrides(configPath);
+  const machine = profileOverrides(configPath);
   const official = new Map((resolved.official ?? []).map((row) => [row.id, row]));
   const rows: Row[] = [];
   for (const row of resolved.rows) {

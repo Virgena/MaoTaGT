@@ -11,7 +11,8 @@ paths:
 This skill is about the MaoTa repository and its plugin system. The words
 "plugin", "capability" and "bundle row" below mean MaoTa's own, not a general
 plugin API, and nothing here applies to another project that happens to use
-packages.
+packages. For a user plugin installed through a profile under `$MAOTA_HOME`,
+use the `user-plugin-authoring` skill instead.
 
 Everything in this repository that the kernel can spawn is a package under
 `packages/<group>/<pkg>/` with a `package.json` and a `src/index.ts`. The owning

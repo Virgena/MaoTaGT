@@ -9,6 +9,7 @@ import { boot, type Chunk, type Event } from "@maota/host";
 
 import { parseArgs } from "./args.ts";
 import { runCronCommand } from "./cron.ts";
+import { runDoctorCommand } from "./doctor.ts";
 import { runJobsCommand } from "./jobs.ts";
 import { runPluginCommand } from "./plugin.ts";
 import { restartOnSourceChange } from "./hmr.ts";
@@ -27,19 +28,21 @@ usage:
   maota check         check the config only, start nothing (the exit code comes from the kernel)
   maota jobs ...      list, inspect, or stop background jobs
   maota cron ...      list, add, update, remove, run, pause, or resume schedules
-  maota plugin ...    add, remove, update, or inspect profile bundles
+  maota plugin ...    init, add, remove, dev, check, update, or inspect profile bundles
+  maota doctor        check the profile, bundles, plugin entries, lock and hmr without booting
   maota --help        this text
   maota --version     print the version
 
 options:
   --profile <name>  which profile to boot: serve picks the web profile, every other command
-                    picks default. A profile is a directory under $MAOTA_HOME/profiles holding
+                    picks default except doctor (serve when it exists, else default). A profile is a directory under $MAOTA_HOME/profiles holding
                     the generated blmoadll.toml and the blmoadll.local.toml you edit beside it
   --config <path>   config file, overriding the profile (default: BLMOADLL_CONFIG)
   --kernel <bin>    kernel binary (default: BLMOADLL_BIN, then the installed @virgena/blmoadll,
                     then the neighbouring debug build)
   --session <id>    session id (default: cli)
-  --json            check only: ask the kernel for a JSON report
+  --json            check or doctor: ask for a JSON report
+  --no-check        doctor: skip spawning plugin entries with --check
   -h, --help        this text
   -v, --version     print the version
 
@@ -70,6 +73,17 @@ if (parsed.kind === "plugin") {
     action: parsed.action,
     args: parsed.args,
     profile: parsed.profile,
+    cwd: process.cwd(),
+    installAnchor: packageRoot,
+  });
+  process.exit(status);
+}
+
+if (parsed.kind === "doctor") {
+  const status = await runDoctorCommand({
+    profile: parsed.profile,
+    json: parsed.json,
+    check: parsed.check,
     cwd: process.cwd(),
     installAnchor: packageRoot,
   });

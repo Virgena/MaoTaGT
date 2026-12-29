@@ -6,18 +6,22 @@ import { dirname, join } from "node:path";
 import {
   DEFAULT_PROFILE,
   PROFILE_TEMPLATES,
+  acquireProfileLock,
   applyPluginPatches,
   bundlesOfProfile,
+  checkRows,
   ensureProfile,
   entryOf,
   maotaHome,
   packageDir,
   profileDir,
+  profileLockStatus,
   renderConfig,
   repoRoot,
   resolveBundleDir,
   resolveBundleRows,
   resolveConfigPath,
+  resolveDirectoryRows,
   resolveKernelBin,
 } from "../src/index.ts";
 
@@ -246,5 +250,97 @@ assert.ok(sameDirectory(resolveBundleDir("@scratch/owned", scratch, join(scratch
 assert.throws(() => entryOf("@scratch/missing", scratch), /cannot resolve the entry/);
 assert.equal(renderConfig([]).includes("[plugins."), false, "an empty bundle list renders no rows");
 assert.ok(resolveKernelBin({ installed: null, root: repoRoot, env: {} as NodeJS.ProcessEnv }).length > 0);
+
+const linkedRoot = mkdtempSync(join(tmpdir(), "maota-linked-"));
+const linkedBundle = join(linkedRoot, "demo-bundle");
+const linkedPlugin = join(linkedBundle, "plugin");
+writeJson(join(linkedBundle, "package.json"), {
+  name: "demo-bundle",
+  version: "0.1.0",
+  private: true,
+  type: "module",
+  maota: { bundle: { patch: "patch.toml", protocol: 3 } },
+  peerDependencies: { "@maota/plugin-kit": "^0.1.0" },
+  dependencies: { demo: "link:./plugin" },
+});
+writeFileSync(join(linkedBundle, "patch.toml"), '[[patch]]\ninsert = [{ id = "demo", name = "demo" }]\n');
+writeJson(join(linkedPlugin, "package.json"), {
+  name: "demo",
+  version: "0.1.0",
+  private: true,
+  type: "module",
+  main: "index.js",
+  exports: { ".": "./index.js", "./package.json": "./package.json" },
+});
+writeFileSync(
+  join(linkedPlugin, "index.js"),
+  'import { isPluginEntry, runPlugin } from "@maota/plugin-kit";\n' +
+    'const definition = { provides: ["demo.cap"], injects: [], registrations: [], hostCalls: [], configKeys: [], methods: {} };\n' +
+    "if (isPluginEntry(import.meta.url)) runPlugin(definition);\n",
+);
+const linkedProfile = mkdtempSync(join(tmpdir(), "maota-linked-profile-"));
+writeJson(join(linkedProfile, "package.json"), {
+  name: "maota-profile-default",
+  private: true,
+  dependencies: { "demo-bundle": `link:${linkedBundle}` },
+  maota: { profile: { bundles: ["@maota/base", "demo-bundle"] } },
+});
+const linkedRows = await resolveBundleRows(["@maota/base", "demo-bundle"], appBootRoot, linkedProfile);
+const demoRow = linkedRows.rows.find((row) => row.id === "demo");
+assert.ok(demoRow, "a local link bundle resolves without node_modules");
+assert.equal(entryOf("demo", demoRow.root), join(linkedPlugin, "index.js"), "a linked plugin entry resolves from exports");
+assert.deepEqual((await resolveDirectoryRows(linkedBundle, appBootRoot)).rows.map((row) => row.id), ["demo"]);
+const linkedHome = mkdtempSync(join(tmpdir(), "maota-linked-home-"));
+await ensureProfile(linkedHome, "default", appBootRoot);
+assert.equal(existsSync(join(linkedHome, "profiles", "default", "node_modules")), false);
+const linkProfileManifest = join(linkedHome, "profiles", "default", "package.json");
+writeJson(linkProfileManifest, {
+  ...(JSON.parse(readFileSync(linkProfileManifest, "utf8")) as Record<string, unknown>),
+  dependencies: { "demo-bundle": `link:${linkedBundle}` },
+  maota: { profile: { bundles: ["@maota/base", "demo-bundle"] } },
+});
+await ensureProfile(linkedHome, "default", appBootRoot);
+const linkedConfig = readFileSync(join(linkedHome, "profiles", "default", "blmoadll.toml"), "utf8");
+assert.ok(linkedConfig.includes("[plugins.demo]"), "ensureProfile renders a local link bundle row");
+assert.ok(linkedConfig.includes(JSON.stringify(join(linkedPlugin, "index.js"))));
+
+const checkDir = mkdtempSync(join(tmpdir(), "maota-check-"));
+const dupA = join(checkDir, "a.js");
+const dupB = join(checkDir, "b.js");
+writeFileSync(
+  dupA,
+  'import { isPluginEntry, runPlugin } from "@maota/plugin-kit";\n' +
+    'const definition = { provides: ["demo.dup"], injects: [], registrations: [], hostCalls: [], configKeys: [], methods: {} };\n' +
+    "if (isPluginEntry(import.meta.url)) runPlugin(definition);\n",
+);
+writeFileSync(
+  dupB,
+  'import { isPluginEntry, runPlugin } from "@maota/plugin-kit";\n' +
+    'const definition = { provides: ["demo.dup"], injects: [{ capability: "missing.service" }], registrations: [], hostCalls: [], configKeys: [], methods: {} };\n' +
+    "if (isPluginEntry(import.meta.url)) runPlugin(definition);\n",
+);
+const checked = checkRows(
+  [
+    { id: "a", name: "a-plugin", entry: dupA },
+    { id: "b", name: "b-plugin", entry: dupB },
+  ],
+  { installAnchor: appBootRoot, cwd: repoRoot },
+);
+assert.equal(checked.rows[0]?.status, 0, "a user entry with a bare kit import passes --check");
+assert.equal(checked.rows[0]?.problems.length, 0);
+assert.ok(checked.rows[1]?.problems.some((problem) => problem.includes("already provides")), "duplicate providers are reported");
+assert.ok(checked.rows[1]?.problems.some((problem) => problem.includes("missing.service")), "missing injects are reported");
+assert.equal(checked.ok, false);
+
+const lockDir = mkdtempSync(join(tmpdir(), "maota-lock-"));
+const release = acquireProfileLock(lockDir);
+assert.equal(profileLockStatus(lockDir).active, true);
+assert.throws(() => acquireProfileLock(lockDir), /already served by pid/);
+release();
+assert.equal(profileLockStatus(lockDir).active, false);
+const staleLock = join(lockDir, ".runtime.lock");
+writeFileSync(staleLock, JSON.stringify({ pid: 2147483647, token: "stale", started_at: "2026-01-01T00:00:00.000Z" }));
+const releaseStale = acquireProfileLock(lockDir);
+releaseStale();
 
 console.log("config ok: patch layers, bundle ownership, resolved entries, compatibility and user layer");

@@ -54,6 +54,9 @@ importers:
       '@maota/web-bundle':
         specifier: workspace:*
         version: link:../../packages/bundle/web
+      smol-toml:
+        specifier: ^1.4.2
+        version: 1.9.0
 
   apps/document:
     dependencies:

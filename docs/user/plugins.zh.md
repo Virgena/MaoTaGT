@@ -10,6 +10,7 @@
 - [热加载、热修改、热重载与热卸载](#hot-load-modify-reload-and-unload)
 - [界面插槽](#interface-slots)
 - [贡献一个界面条目](#contributing-an-interface-entry)
+- [编写并安装用户插件](#authoring-a-user-plugin)
 - [桌面窗口](#the-desktop-window)
 - [相关文档](#related-documentation)
 
@@ -31,7 +32,7 @@
 
 - **加载**：新行被加载、初始化并启动，它的能力进入路由表。
 - **修改**：变动的行按新配置卸载再加载。失败时回滚到上一行（`kernel.plugin.rolled_back`），上一行本身失败时回退到官方行。
-- **重载**：`restart` 用同一行重载单个插件；开发用的 `hmr` 插件发出的 `dev.source.changed` 会重启模块图包含改动文件的插件。
+- **重载**：`restart` 用同一行重载单个插件；开发用的 `hmr` 插件发出的 `dev.source.changed` 会重启模块图或入口目录包含改动文件的插件。
 - **卸载**：被移除或禁用的行失去能力、流、订阅和注册，并在排空后停止。
 
 对账结果给出 `added`、`changed`、`removed`、`rolledBack`、`fellBack` 与 `failed`。因为缺少能力而被扣住的运行会用 `kernel.plugin.blocked` 报告，提供者一出现就会启动。
@@ -80,6 +81,26 @@ export default function mount(el, api) {
 ```
 
 priority 数字更小者获胜；官方条目的 priority 是 100，插件条目默认是 50。`order` 决定 list 条目从左到右的位置。`mount` 可以不返回清理函数；返回函数时，它会在条目被移除或替换时运行。
+
+<a id="authoring-a-user-plugin"></a>
+## 编写并安装用户插件
+
+用户插件在仓库外开发，经 `$MAOTA_HOME` 下的 profile 加载，不需要改动安装目录。一个用户组合包目录包含 bundle 包（`package.json` 声明 `maota.bundle.patch` 与 `maota.bundle.protocol`，`peerDependencies` 声明 `@maota/plugin-kit`，`dependencies` 拥有它插入的行）、`patch.toml` 以及插件包目录。本地插件依赖写成 `"<name>": "link:./plugin"`，不需要 pnpm 或 node_modules 链接。
+
+常用命令（`--profile` 缺省为桌面使用的 `serve`）：
+
+| 命令 | 作用 |
+|---|---|
+| `maota plugin init <dir>` | 生成 bundle 与 `plugin/` 脚手架的纯 JavaScript 插件，含一个可运行的 `ui.<slug>` 贡献。 |
+| `maota plugin add <dir>` | 把本地 bundle 目录以 `link:` 依赖挂进 profile 并启用。 |
+| `maota plugin dev <dir>` | 链接 bundle，并在 `blmoadll.local.toml` 写入托管块，打开 `hmr` 行、把插件入口目录加入 `config.roots`；`--stop` 移除托管块。 |
+| `maota plugin check [dir]` | 用 `--check` 校验 profile 行或指定的 bundle 目录，报告缺失服务与重复 capability 提供者。 |
+| `maota plugin remove <name-or-dir>` | 移除本地 bundle 依赖。 |
+| `maota doctor [--json] [--no-check]` | 离线报告 profile、组合包、生效行、入口解析、插件检查、hmr 配置与 profile 锁。 |
+
+插件入口按包名导入 `@maota/plugin-kit`，宿主与 `--check` 会解析到已安装的那一份，不需要写死安装路径。客户端 `script` 必须是自包含的 ES 模块字符串，只能默认导出 `mount(el, api)`（可返回清理函数），不能包含静态导入、相对导入或裸包导入；`mao-*` 自定义元素与 MaoTaUI 样式已经全局可用。客户端模块加载、编译、挂载或渲染失败时，该格子回退到下一个候选（通常是官方占用者），原因显示在插件页的界面扩展区，`window.MaoTaUI.failures()` 也可读取。
+
+同一 profile 同时只允许一个运行时：第二个桌面实例或 `maota serve` 会因为 profile 锁被占用而退出并报告持有者 pid。运行时保留第一份 capability 提供者，并在 `kernel.plugin.conflict` 与 `maota doctor` 中报告重复提供者。
 
 <a id="the-desktop-window"></a>
 ## 桌面窗口

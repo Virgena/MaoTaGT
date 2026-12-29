@@ -26,11 +26,12 @@ English | [中文](README.zh.md)
 | `maota check` | Check only: run the kernel's own `--check` and pass its exit code through. |
 | `maota jobs list\|show\|kill` | Inspect or stop background jobs for the selected session. |
 | `maota cron list\|add\|update\|remove\|run\|pause\|resume` | Manage persistent schedules. `add` and `update` take a JSON object. |
-| `maota plugin add\|remove\|update\|why` | Install, remove, update, or inspect profile bundles through profile-local pnpm. |
+| `maota plugin init\|add\|remove\|dev\|check\|update\|why` | Scaffold a user bundle, link a local bundle, live-develop it, check its plugins, or manage profile bundles. |
+| `maota doctor` | Offline report of the profile, bundles, rows, plugin checks, hmr roots and the profile lock. |
 | `maota --help` | Print the usage text and exit 0. |
 | `maota --version` | Print `maota <version>` and exit 0. |
 
-The first positional argument decides the mode. `serve` and `check` take no further arguments; `jobs` and `cron` take an action and its arguments. Any other positional argument starts a one-shot question whose remaining arguments are joined with spaces.
+The first positional argument decides the mode. `serve`, `check` and `doctor` take no further arguments; `jobs`, `cron` and `plugin` take an action and its arguments. Any other positional argument starts a one-shot question whose remaining arguments are joined with spaces.
 `maota check` prints whatever the kernel prints. A plugin the kernel holds back because an injection or registration service has no provider, and a plugin row switched off with `disabled = true`, are both warnings: the check still exits 0, and the report names them in `disabled` and `blocked` (the kernel documents both fields in `docs/PROTOCOL.md` section 14.1).
 
 A subagent's work happens inside the turn that started it, so the CLI prints it indented rather than folding it into the turn's own output: every `agent.subagent.*` event naming the session this run drives becomes one line, such as `  [explore sub-3f2a] -> read src/a.ts`. Nothing else about the child reaches the terminal, and its answer still arrives as the result of the `task` call that started it.
@@ -47,16 +48,25 @@ These commands call the `jobs` and `schedule` capabilities. They never write tas
 
 ## Plugin bundles
 
-`maota plugin --profile <name> add <spec>` installs a bundle into the profile with pnpm, adds it to the profile's `dependencies`, and enables it in `maota.profile.bundles` when it declares `maota.bundle.patch`. `remove` reverses both changes. `update` forwards to pnpm and reconciles bundle declarations. `why` forwards to pnpm unchanged. Relative path specs are anchored to the invoking directory. The `pnpm` executable must be on `PATH`.
+Plugin commands select a profile (explicit `--profile`, otherwise `serve`) and print the chosen profile and directory.
+
+- `maota plugin init <dir>` scaffolds a bundle package plus a `plugin/` package, with `link:./plugin` ownership and a working `ui.<slug>` contribution.
+- `maota plugin add <dir>` links an existing local bundle directory into the profile without pnpm: it writes a `link:` dependency and adds the bundle to `maota.profile.bundles`. `remove` reverses both and regenerates the config. Registry or git specs still use profile-local pnpm; `pnpm` must be on `PATH` for those.
+- `maota plugin dev <dir>` links the bundle and writes a marked block into the profile's `blmoadll.local.toml` that enables the `hmr` row and adds the plugin entry directory to its `config.roots`. `--stop` removes the block. A running app reconciles the configuration change; restart it once if hmr was not running before.
+- `maota plugin check [dir]` resolves the selected profile's rows (or a bundle directory, merged with the profile's services), runs every enabled entry with `--check`, and reports missing inject/registration services and duplicate capability providers.
+- `maota plugin update` and `why` forward to pnpm; `update` reconciles bundle declarations.
+
+`maota doctor [--profile <name>] [--json] [--no-check]` is the offline full check: profile and config path, bundles and effective rows (disabled, overridden, official fallback), entry resolution, plugin checks, hmr configuration, and the profile lock owner. It exits 1 on problems or a live lock and 2 on usage errors. `maota check` keeps the kernel's config-level semantics.
 
 ## Options
 
 | Option | Meaning |
 |---|---|
-| `--profile <name>` | Which profile to boot: `serve` for the `serve` command, `default` otherwise. |
+| `--profile <name>` | Which profile to boot: `serve` for `serve`, `doctor` and `plugin` commands, `default` otherwise. |
 | `--kernel <bin>` | Kernel binary to spawn. |
 | `--session <id>` | Session id, default `cli`. |
-| `--json` | `check` only: ask the kernel for a JSON report. |
+| `--json` | `check` or `doctor`: ask for a JSON report. |
+| `--no-check` | `doctor`: skip spawning plugin entries with `--check`. |
 | `-h`, `--help` | Print the usage text and exit 0. |
 | `-v`, `--version` | Print the version and exit 0. |
 

@@ -246,7 +246,15 @@ await check("ui contributions", async () => {
   assert.equal(demo?.id, "demo-switch", "a registered UI entry should report its id");
   assert.equal(demo?.provider, "ui-demo", "the web plugin should name the plugin that registered it");
   assert.ok(String(demo?.script).includes("export default"), "the client module should reach the page");
-  assert.deepEqual(listed.problems, [], "a working contribution should report no problem");
+  assert.equal(listed.entries.some((entry) => entry.capability === "ui.badslot"), false, "an unknown slot should not become an entry");
+  assert.ok(
+    listed.problems.some((problem) => problem.includes("ui.badslot") && problem.includes("unknown slot")),
+    `an unknown slot should be reported, got ${JSON.stringify(listed.problems)}`,
+  );
+  assert.ok(
+    listed.problems.some((problem) => problem.includes("ui.broken") && problem.includes("describe exploded")),
+    `a failing describe should be reported, got ${JSON.stringify(listed.problems)}`,
+  );
   assert.equal((await call("ui.call", { capability: "ui.demo", params: { action: "toggle" } })).toggled, true);
   assert.equal((await call("ui.call", { capability: "ui.demo", params: { action: "toggle" } })).toggled, false);
   await assert.rejects(

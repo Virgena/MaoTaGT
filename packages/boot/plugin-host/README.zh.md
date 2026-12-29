@@ -72,7 +72,7 @@ args = ["<...>/@maota/plugin-host/lib/index.js"]
 
 ### 一次加载如何变成插件
 
-`$/host/load` 记下插件和它规范化后的入口，发出 `$/host/loading`，然后在一个指明该插件的 `AsyncLocalStorage` 作用域里导入入口。插件模块照旧调用 `runPlugin`；`plugin-kit` 的适配器把调用方模块与入口比较，只有匹配的那一个能占住位置。因此，一个在自己的顶层调用 `runPlugin` 的依赖会保持惰性，而不是抢走位置。导入返回后，只有确实接管了 definition，宿主才回复内核。
+`$/host/load` 记下插件和它规范化后的入口，发出 `$/host/loading`，然后在一个指明该插件的 `AsyncLocalStorage` 作用域里导入入口。插件模块照旧调用 `runPlugin`；`plugin-kit` 的适配器把调用方模块与入口比较，只有匹配的那一个能占住位置。因此，一个在自己的顶层调用 `runPlugin` 的依赖会保持惰性，而不是抢走位置。导入返回后，只有确实接管了 definition，宿主才回复内核。裸导入 `@maota/plugin-kit` 会映射到宿主自己安装的那一份规范无标记 URL，因此安装目录外的插件不需要写死路径就能解析 kit，所有插件也共用同一个 kit 实例。
 
 ### 为什么重载能看到新代码
 

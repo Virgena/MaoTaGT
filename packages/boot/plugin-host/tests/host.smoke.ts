@@ -68,6 +68,15 @@ writeFileSync(
     `if (isPluginEntry(import.meta.url)) { runPlugin(definition); runPlugin(definition); }\n`,
 );
 const sharedEntry = plugin("shared", "demo.shared", bMethod);
+const bareDir = join(scratch, "bare");
+mkdirSync(bareDir, { recursive: true });
+const bareEntry = join(bareDir, "index.js");
+writeFileSync(
+  bareEntry,
+  'import { isPluginEntry, runPlugin } from "@maota/plugin-kit";\n' +
+    'const definition = { provides: ["demo.bare"], injects: [], registrations: [], hostCalls: [], configKeys: [], methods: { ping: async () => ({ bare: true }) } };\n' +
+    "if (isPluginEntry(import.meta.url)) runPlugin(definition);\n",
+);
 const consumerEntry = plugin("consumer", "demo.consumer", bMethod);
 writeFileSync(
   consumerEntry,
@@ -251,6 +260,25 @@ try {
   );
   const sharedInit = wire.tagged("shared", "initialize", { protocol: 3, plugin_id: "shared", config: {} });
   assert.deepEqual((await wire.reply(sharedInit)).result.provides, ["demo.shared"]);
+
+  const bare = wire.control("$/host/load", { plugin: "bare", entry: bareEntry });
+  await wire.next((frame) => frame.method === "$/host/loading" && frame.params?.plugin === "bare", "the bare load notice");
+  assert.deepEqual((await wire.reply(bare)).result, {}, "a plugin outside node_modules resolves @maota/plugin-kit by bare import");
+  const bareInit = wire.tagged("bare", "initialize", { protocol: 3, plugin_id: "bare", config: {} });
+  assert.deepEqual((await wire.reply(bareInit)).result.provides, ["demo.bare"]);
+  const bareStart = wire.tagged("bare", "start", { capabilities: {} });
+  assert.deepEqual((await wire.reply(bareStart)).result, {});
+  const barePing = wire.tagged("bare", "invoke", { capability: "demo.bare", method: "ping", params: {}, meta: { request_id: 4 } });
+  assert.deepEqual((await wire.reply(barePing)).result, { bare: true });
+  const bareUnload = wire.control("$/host/unload", { plugin: "bare", reason: "manual" });
+  await wire.next((frame) => frame.plugin === "bare" && frame.id === "u-2", "the bare plugin's shutdown reply");
+  await wire.next((frame) => frame.method === "$/host/exited" && frame.params?.plugin === "bare", "the bare exit notice");
+  assert.deepEqual((await wire.reply(bareUnload)).result, {});
+  const bareReload = wire.control("$/host/load", { plugin: "bare", entry: bareEntry });
+  await wire.next((frame) => frame.method === "$/host/loading" && frame.params?.plugin === "bare", "the bare reload notice");
+  assert.deepEqual((await wire.reply(bareReload)).result, {}, "a bare-kit plugin reloads");
+  const bareReinit = wire.tagged("bare", "initialize", { protocol: 3, plugin_id: "bare", config: {} });
+  assert.deepEqual((await wire.reply(bareReinit)).result.provides, ["demo.bare"]);
 
   const kill = wire.control("$/host/kill", { plugin: "b" });
   const killed = await wire.next((frame) => frame.method === "$/host/exited" && frame.params?.plugin === "b", "the kill notice");

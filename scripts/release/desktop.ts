@@ -180,7 +180,7 @@ function stageSources() {
     `${JSON.stringify(manifest, undefined, 2)}\n`,
   );
 
-  for (const group of ["apps/cli", "apps/web", "packages", "i18n"]) {
+  for (const group of ["apps/cli", "apps/web", "packages", "i18n", "docs"]) {
     const from = join(root, group);
     if (!existsSync(from)) continue;
     const to = join(work, group);
@@ -404,6 +404,7 @@ function assertStaged() {
     "node.exe",
     "apps/cli/lib/index.js",
     "apps/web/dist/index.html",
+    "docs/user/plugins.md",
     "node_modules/@maota/app-boot/lib/index.js",
     "node_modules/@maota/plugin-kit/lib/index.js",
     "node_modules/@virgena/blmoadll/bin/blmoadll.exe",

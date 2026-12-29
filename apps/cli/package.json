@@ -17,7 +17,8 @@
     "@maota/host": "workspace:*",
     "@maota/plugin-host": "workspace:*",
     "@maota/web-bundle": "workspace:*",
-    "@maota/plugin-kit": "workspace:*"
+    "@maota/plugin-kit": "workspace:*",
+    "smol-toml": "^1.4.2"
   },
   "bin": {
     "maota": "./lib/index.js"

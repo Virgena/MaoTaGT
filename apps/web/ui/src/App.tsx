@@ -251,7 +251,7 @@ export function App() {
   });
   const onHostEvent = useCallback((event: HostEvent): void => {
     if (event.event === "ui.changed") {
-      void syncUiPlugins();
+      void syncUiPlugins({ force: true });
       return;
     }
     handleEvent(event);
@@ -260,7 +260,7 @@ export function App() {
     // The stream came back after a drop: the extension host is what dropped, so
     // the page says so until the replay status arrives with the truth.
     setHostStatus({ state: "recovering", ready: 0, total: 0 });
-    void syncUiPlugins();
+    void syncUiPlugins({ force: true });
     const current = activeRef.current;
     if (current !== null && !drafts.current.has(current.id)) {
       void openSession(current.id, current.cwd);

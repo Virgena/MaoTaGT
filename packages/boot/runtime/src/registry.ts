@@ -184,6 +184,7 @@ export class Registry {
           process.stderr.write(
             `runtime: ${capability} is provided by both ${owner} and ${row.id}; keeping ${owner}\n`,
           );
+          this.publish("kernel.plugin.conflict", { capability, kept: owner, dropped: row.id });
           continue;
         }
         this.table.set(capability, row.id);

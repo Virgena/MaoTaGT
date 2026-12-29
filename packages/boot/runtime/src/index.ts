@@ -12,6 +12,8 @@
 
 import { createRequire } from "node:module";
 
+import { acquireProfileLock } from "@maota/app-boot";
+
 import { discover, limitsFrom } from "./discovery.ts";
 import { PluginProcess } from "./process.ts";
 import type { Fail, Reply } from "./trunk.ts";
@@ -53,6 +55,17 @@ function hostEntry(): string {
 const limits = limitsFrom(configPath);
 const enabled = rows.filter((row) => !row.disabled).length;
 
+let releaseLock: (() => void) | null = null;
+try {
+  releaseLock = acquireProfileLock(profileDirectory);
+} catch (error) {
+  process.stderr.write(`runtime: warn: ${messageOf(error)}\n`);
+  process.exit(1);
+}
+process.on("exit", () => {
+  releaseLock?.();
+});
+
 const trunk = Trunk.start();
 trunk.send("$/runtime/ready", { v: 1 });
 
@@ -78,6 +91,8 @@ async function reloadSet(): Promise<Record<string, unknown>> {
 function stop(code: number): void {
   if (exiting) return;
   exiting = true;
+  releaseLock?.();
+  releaseLock = null;
   process.exit(code);
 }
 

@@ -613,9 +613,9 @@ export function createBridge(channel: Channel, capabilities: Record<string, unkn
     async open(): Promise<void> {
       try {
         subscription = await channel.subscribe(
-          ["permission.requested", "permission.settled", "agent.subagent.*", "agent.compact.*", "jobs.registered", "jobs.progress", "jobs.settled", "jobs.removed", "agent.turn.*", "session.saved", "settings.changed", "workspace.changed", "kernel.host.status", "kernel.plugin.started", "kernel.plugin.stopped", "kernel.plugin.fallback", "kernel.plugin.rolled_back"],
+          ["permission.requested", "permission.settled", "agent.subagent.*", "agent.compact.*", "jobs.registered", "jobs.progress", "jobs.settled", "jobs.removed", "agent.turn.*", "session.saved", "settings.changed", "workspace.changed", "kernel.host.status", "kernel.capabilities.changed", "kernel.plugin.started", "kernel.plugin.stopped", "kernel.plugin.fallback", "kernel.plugin.rolled_back", "kernel.plugin.blocked", "kernel.plugin.degraded", "kernel.plugin.conflict"],
           (topic, _seq, payload) => {
-            if (topic.startsWith("kernel.plugin.")) {
+            if (topic.startsWith("kernel.plugin.") || topic === "kernel.capabilities.changed") {
               emit({ event: "ui.changed" });
               return;
             }

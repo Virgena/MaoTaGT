@@ -1,108 +1,152 @@
-import { spawnSync } from "node:child_process";
-import { readFileSync, writeFileSync } from "node:fs";
-import { join, resolve } from "node:path";
+import { existsSync } from "node:fs";
 
-import { ensureProfile, maotaHome, profileDir, resolveBundleDir } from "@maota/app-boot";
+import { ensureProfile } from "@maota/app-boot";
 
-interface ProfileManifest {
-  name?: string;
-  private?: boolean;
-  dependencies?: Record<string, string>;
-  maota?: { profile?: { bundles?: string[] } };
-}
+import { runPluginCheck } from "./plugin-check.ts";
+import { runPluginDev } from "./plugin-dev.ts";
+import {
+  anchorPathSpec,
+  describeProfile,
+  linkLocalBundle,
+  localPathOf,
+  profileContext,
+  readBundleDir,
+  readProfileManifest,
+  reconcile,
+  requirePnpm,
+  runPnpm,
+  unlinkLocalBundle,
+  type PluginCommand,
+} from "./plugin-profile.ts";
+import { runPluginInit } from "./plugin-scaffold.ts";
 
-interface PluginCommand {
-  action: string;
-  args: string[];
-  profile?: string | undefined;
-  cwd: string;
-  installAnchor: string;
-}
+export type { PluginCommand } from "./plugin-profile.ts";
 
-function readManifest(dir: string): ProfileManifest {
-  return JSON.parse(readFileSync(join(dir, "package.json"), "utf8")) as ProfileManifest;
-}
-
-function writeManifest(dir: string, manifest: ProfileManifest): void {
-  writeFileSync(join(dir, "package.json"), JSON.stringify(manifest, undefined, 2) + "\n");
-}
-
-function anchorPathSpec(argument: string, cwd: string): string {
-  const match = /^(?<prefix>(?:file|link):)?(?<path>\.{1,2}(?:[/\\].*)?)$/.exec(argument);
-  if (match?.groups?.path === undefined) return argument;
-  return `${match.groups.prefix ?? ""}${resolve(cwd, match.groups.path)}`;
-}
-
-function packageManager(): string {
-  return process.platform === "win32" ? "pnpm.cmd" : "pnpm";
-}
-
-function runPnpm(dir: string, args: readonly string[]): number {
-  const result = spawnSync(packageManager(), args, { cwd: dir, stdio: "inherit", shell: process.platform === "win32" });
-  return result.status ?? 1;
-}
-
-function bundleDeclaresPatch(name: string, installAnchor: string, dir: string): boolean {
-  try {
-    const packageRoot = resolveBundleDir(name, installAnchor, dir);
-    const manifest = JSON.parse(readFileSync(join(packageRoot, "package.json"), "utf8")) as {
-      maota?: { bundle?: { patch?: unknown } };
-    };
-    return typeof manifest.maota?.bundle?.patch === "string" && manifest.maota.bundle.patch !== "";
-  } catch {
-    return false;
-  }
-}
-
-function reconcile(dir: string, previous: ProfileManifest, installAnchor: string): ProfileManifest {
-  const before = new Set(Object.keys(previous.dependencies ?? {}));
-  const manifest = readManifest(dir);
-  const dependencies = Object.keys(manifest.dependencies ?? {});
-  const current = manifest.maota?.profile?.bundles ?? [];
-  const bundles = current.filter((name) => !before.has(name) || dependencies.includes(name));
-  for (const name of dependencies) {
-    if (bundleDeclaresPatch(name, installAnchor, dir) && !bundles.includes(name)) bundles.push(name);
-  }
-  const updated: ProfileManifest = {
-    ...manifest,
-    maota: { ...manifest.maota, profile: { ...manifest.maota?.profile, bundles } },
-  };
-  writeManifest(dir, updated);
-  return updated;
+function messageOf(error: unknown): string {
+  return error instanceof Error ? error.message : String(error);
 }
 
 export async function runPluginCommand(command: PluginCommand): Promise<number> {
-  const profile = command.profile ?? "default";
-  const home = maotaHome();
-  const dir = profileDir(home, profile);
-  await ensureProfile(home, profile, command.installAnchor);
-  const previous = readManifest(dir);
+  if (command.action === "init") {
+    return runPluginInit({ args: command.args, cwd: command.cwd, installAnchor: command.installAnchor });
+  }
+  if (command.action === "dev") return runPluginDev(command);
+  if (command.action === "check") return runPluginCheck(command);
 
-  if (command.action === "why") return runPnpm(dir, ["why", ...command.args]);
-  if (!["add", "remove", "update"].includes(command.action)) {
+  let context;
+  try {
+    context = profileContext(command);
+  } catch (error) {
+    console.error(`maota plugin ${command.action}: ${messageOf(error)}`);
+    return 2;
+  }
+  console.log(describeProfile(context));
+
+  if (command.action === "why") {
+    try {
+      requirePnpm();
+    } catch (error) {
+      console.error(messageOf(error));
+      return 1;
+    }
+    return runPnpm(context.dir, ["why", ...command.args]);
+  }
+  if (command.action !== "add" && command.action !== "remove" && command.action !== "update") {
     console.error(`maota: unknown plugin action ${JSON.stringify(command.action)}`);
     return 2;
   }
+  if (command.args.length !== 1) {
+    console.error(`maota plugin ${command.action}: needs exactly one argument`);
+    return 2;
+  }
+  const argument = command.args[0]!;
+
   if (command.action === "update") {
-    const status = runPnpm(dir, ["update", ...command.args]);
+    try {
+      requirePnpm();
+    } catch (error) {
+      console.error(messageOf(error));
+      return 1;
+    }
+    const previous = readProfileManifest(context.dir);
+    const status = runPnpm(context.dir, ["update", ...command.args]);
     if (status !== 0) return status;
-    reconcile(dir, previous, command.installAnchor);
-    await ensureProfile(home, profile, command.installAnchor);
+    reconcile(context.dir, previous);
+    await ensureProfile(context.home, context.profile, context.installAnchor);
     return 0;
   }
 
-  const args = command.args.map((arg) => anchorPathSpec(arg, command.cwd));
-  const status = runPnpm(dir, [command.action, ...args]);
-  if (status !== 0) return status;
-
-  const updated = reconcile(dir, previous, command.installAnchor);
-  const bundles = updated.maota?.profile?.bundles ?? [];
-  const dependencies = Object.keys(updated.dependencies ?? {});
   if (command.action === "add") {
-    for (const name of dependencies) {
-      if (!bundles.includes(name)) console.error(`maota: ${name} is installed but declares no maota.bundle.patch, so it was not activated`);
+    const local = localPathOf(argument, command.cwd);
+    if (local !== undefined) {
+      if (!existsSync(local)) {
+        console.error(`maota plugin add: ${local} does not exist`);
+        return 1;
+      }
+      try {
+        const bundle = await linkLocalBundle(context, local);
+        console.log(`linked ${bundle.name} -> ${bundle.dir}`);
+        return 0;
+      } catch (error) {
+        console.error(`maota plugin add: ${messageOf(error)}`);
+        return 1;
+      }
+    }
+    try {
+      requirePnpm();
+    } catch (error) {
+      console.error(messageOf(error));
+      return 1;
+    }
+    const previous = readProfileManifest(context.dir);
+    const args = command.args.map((arg) => anchorPathSpec(arg, command.cwd));
+    const status = runPnpm(context.dir, ["add", ...args]);
+    if (status !== 0) return status;
+    const updated = reconcile(context.dir, previous);
+    const bundles = updated.maota?.profile?.bundles ?? [];
+    for (const name of Object.keys(updated.dependencies ?? {})) {
+      if (!bundles.includes(name)) {
+        console.error(`maota: ${name} is installed but declares no maota.bundle.patch, so it was not activated`);
+      }
+    }
+    await ensureProfile(context.home, context.profile, context.installAnchor);
+    return 0;
+  }
+
+  const local = localPathOf(argument, command.cwd);
+  let name = argument;
+  if (local !== undefined) {
+    if (!existsSync(local)) {
+      console.error(`maota plugin remove: ${local} does not exist`);
+      return 1;
+    }
+    try {
+      name = readBundleDir(local).name;
+    } catch (error) {
+      console.error(`maota plugin remove: ${messageOf(error)}`);
+      return 1;
     }
   }
-  await ensureProfile(home, profile, command.installAnchor);
+  const previous = readProfileManifest(context.dir);
+  const spec = previous.dependencies?.[name];
+  if (local !== undefined || (typeof spec === "string" && (spec.startsWith("link:") || spec.startsWith("file:")))) {
+    const removed = await unlinkLocalBundle(context, name);
+    if (!removed) {
+      console.error(`maota plugin remove: ${name} is not a local bundle in profile ${context.profile}`);
+      return 1;
+    }
+    console.log(`removed ${name}`);
+    return 0;
+  }
+  try {
+    requirePnpm();
+  } catch (error) {
+    console.error(messageOf(error));
+    return 1;
+  }
+  const status = runPnpm(context.dir, ["remove", name]);
+  if (status !== 0) return status;
+  reconcile(context.dir, previous);
+  await ensureProfile(context.home, context.profile, context.installAnchor);
   return 0;
 }
