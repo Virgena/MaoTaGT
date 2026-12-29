@@ -264,6 +264,27 @@ await check("ui contributions", async () => {
   );
 });
 
+await check("conditional skill fixture", async () => {
+  const dir = join(home, "skills", "conditional-fixture");
+  mkdirSync(dir, { recursive: true });
+  writeFileSync(
+    join(dir, "SKILL.md"),
+    [
+      "---",
+      "name: conditional-fixture",
+      "description: A fixture skill that only activates after a matching path is touched.",
+      "paths:",
+      "  - packages/**",
+      "---",
+      "",
+      "# Conditional fixture",
+      "",
+      "Conditional fixture body.",
+      "",
+    ].join("\n"),
+  );
+});
+
 await check("skills.list", async () => {
   const listed = (await call("skills.list")) as {
     complete: boolean;
@@ -281,13 +302,14 @@ await check("skills.list", async () => {
   assert.equal(listed.complete, true, "every provider should have answered");
   const names = listed.skills.map((skill) => skill.name);
   assert.ok(names.includes("code-review"), `the bundled skills should be listed, got ${JSON.stringify(names)}`);
+  assert.ok(names.includes("user-plugin-authoring"), `the user plugin skill should be listed, got ${JSON.stringify(names)}`);
   const review = listed.skills.find((skill) => skill.name === "code-review");
   assert.equal(review?.source, "bundled", "a built-in skill should say where it came from");
   assert.equal(review?.provider, "skill.bundled", "the registry should name the provider that served it");
   assert.equal(review?.invocation.modelInvocable, true, "a bundled skill should be open to the model");
   assert.equal(review?.invocation.userInvocable, true, "a bundled skill should be open to a person");
   assert.equal(review?.active, true, "a skill without paths is always active");
-  const conditional = listed.skills.find((skill) => skill.name === "plugin-authoring");
+  const conditional = listed.skills.find((skill) => skill.name === "conditional-fixture");
   assert.deepEqual(conditional?.paths, ["packages/**"], "a conditional skill should report its patterns");
   assert.equal(conditional?.active, false, "a conditional skill stays hidden until a matching path is touched");
   assert.equal(
@@ -302,15 +324,15 @@ await check("explicit skill invocation", async () => {
     skills: Array<{ name: string; active: boolean }>;
   };
   assert.equal(
-    explicit.skills.find((skill) => skill.name === "plugin-authoring")?.active,
+    explicit.skills.find((skill) => skill.name === "conditional-fixture")?.active,
     true,
     "a user listing should offer a conditional skill",
   );
-  const loaded = (await call("skills.load", { name: "plugin-authoring", cwd: "" })) as {
+  const loaded = (await call("skills.load", { name: "conditional-fixture", cwd: "" })) as {
     skill?: { content?: string };
   };
   assert.ok(
-    String(loaded.skill?.content ?? "").includes("Authoring a plugin"),
+    String(loaded.skill?.content ?? "").includes("Conditional fixture body."),
     "an explicit load should hand back the skill body",
   );
   const fake = {

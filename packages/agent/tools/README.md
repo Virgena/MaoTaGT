@@ -36,7 +36,7 @@ The agent never calls a tool plugin directly. It calls this dispatcher, which ho
 |---|---|---|
 | `max_result_chars` | `20000` | The budget for a tool that declares none. A returned string is measured in characters. |
 | `preview_chars` | `2000` | How much of a spilled result comes back inline. |
-| `spill_dir` | `$MAOTA_HOME/tmp/tool-results` | Where spilled results are written. |
+| `spill_dir` | `<os.tmpdir()>/maota/tool-results` | Where spilled results are written. |
 | `spill_max_age_ms` | `86400000` | How old a spilled result may be before a sweep deletes it. |
 | `spill_max_bytes` | `67108864` | How much the spill directory may hold before a sweep deletes oldest first. |
 

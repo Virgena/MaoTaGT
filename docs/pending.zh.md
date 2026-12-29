@@ -25,7 +25,7 @@ v5 那一轮重写了技能链、hook 点和权限闸门，那份计划里还有
 - **spill**：超过 `max_output_bytes` 的输出被丢掉，结果只说 `truncated`，没有指向剩余部分的路径。
 - **一份预算**：`take()` 给 stdout 和 stderr 各自一份完整预算，一次运行可以返回配置上限的两倍。计划要求两者合起来算。
 - **kill 阶梯**：超时只调一次 `child.kill()` 并报 `timed_out`。没有「先礼貌终止、再等待、最后强杀」的过程，所以无视第一次 kill 的命令会一直挂住这次运行；`ShellRunResult` 也没有 `forced`。
-- **破坏性分类**：一条命令要不要审批，由工具里的 `RISKY` 列表决定（`packages/shell/tool-pwsh/src/approval.ts`），不走 `permission` 的 `rules`，所以部署方不发版就改不了。
+- **破坏性分类**：一条命令要不要审批，由工具里的 `RISKY` 列表与工作目录之外写入的检查决定（`packages/shell/tool-pwsh/src/approval.ts`），不走 `permission` 的 `rules`，所以部署方不发版就改不了。
 - **`justification`**：工具没有「为什么要跑这条命令」的参数；审批请求带的是工具自己写的 `reason`，没有调用方写的东西。
 - **`max_timeout_ms`**：provider 的 `timeout_ms` 只是默认值而不是上限，调用方传更大的值就不受限。
 - **两条要写进 README 的事实**：没有沙箱；结果里的 `signal` 只是「这次 kill 是终止」的名字，不是 POSIX 信号。

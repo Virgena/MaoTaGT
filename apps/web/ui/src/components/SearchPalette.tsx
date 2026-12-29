@@ -51,7 +51,7 @@ export function SearchPalette({
         <div className="palette-list">
           {hits.length === 0 ? <div className="palette-empty">{t("noChats")}</div> : <div className="palette-group" role="heading" aria-level={2}>{t("chats")}</div>}
           {hits.map((session) => (
-            <button key={session.id} type="button" className="palette-item is-result" onClick={() => onPick(session)}>
+            <button key={`${session.cwd}|${session.id}`} type="button" className="palette-item is-result" onClick={() => onPick(session)}>
               <span className="palette-name">{session.title === "" ? t("newChat") : maskTextSecrets(session.title)}</span>
               <span className="palette-where">
                 {projectLabel(session.cwd, t("defaultProject"), names[session.cwd] ?? "")}

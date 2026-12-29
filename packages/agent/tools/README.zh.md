@@ -36,7 +36,7 @@ agent 从不直接调用工具插件。它调用这个分发器：分发器持�
 |---|---|---|
 | `max_result_chars` | `20000` | 工具自己没声明预算时用的预算。返回的字符串按字符数计。 |
 | `preview_chars` | `2000` | 落盘结果里内联带回来的那一段有多长。 |
-| `spill_dir` | `$MAOTA_HOME/tmp/tool-results` | 落盘结果写在哪里。 |
+| `spill_dir` | `<os.tmpdir()>/maota/tool-results` | 落盘结果写在哪里。 |
 | `spill_max_age_ms` | `86400000` | 落盘结果最多放多久，超过就被清扫删掉。 |
 | `spill_max_bytes` | `67108864` | 落盘目录最多占多少，超过就从最旧的开始删。 |
 

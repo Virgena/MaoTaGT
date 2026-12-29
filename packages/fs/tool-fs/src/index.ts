@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 import { mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
-import { homedir, tmpdir } from "node:os";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 import { pendingFileLocks, workspace, type Workspace } from "@maota/fs";
@@ -16,8 +16,7 @@ const DEFAULTS = {
 };
 
 function defaultSpillDir(): string {
-  const home = process.env.MAOTA_HOME;
-  return join(home !== undefined && home.trim() !== "" ? home : join(homedir(), ".maota"), "tmp", "tool-results");
+  return join(tmpdir(), "maota", "tool-results");
 }
 
 let settings = { ...DEFAULTS, spill_dir: defaultSpillDir() };

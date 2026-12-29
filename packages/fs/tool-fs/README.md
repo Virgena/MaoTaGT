@@ -69,7 +69,7 @@ Result: `{ path, replaced, bytes }`. Concurrency is `never`.
 |---|---|---|
 | `max_read_bytes` | `262144` | The most one read returns. It is a window, not a limit on what may be edited. |
 | `max_write_bytes` | `1048576` | The largest text a write or an edit may produce. |
-| `spill_dir` | `$MAOTA_HOME/tmp/tool-results` | The dispatcher's spill directory, added as a second root so `read` can open a spilled result. |
+| `spill_dir` | `<os.tmpdir()>/maota/tool-results` | The dispatcher's spill directory, added as a second root so `read` can open a spilled result. |
 
 ### Refusals
 

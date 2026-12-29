@@ -43,8 +43,9 @@ const manifest = JSON.parse(readFileSync(join(profileDir, "package.json"), "utf8
   dependencies?: Record<string, string>;
   maota?: { profile?: { bundles?: string[] } };
 };
-assert.ok(manifest.dependencies?.["demo-bundle"]?.startsWith("link:"));
+assert.ok(manifest.dependencies?.["demo-bundle"] === "file:./node_modules/demo-bundle");
 assert.ok(manifest.maota?.profile?.bundles?.includes("demo-bundle"));
+assert.ok(existsSync(join(profileDir, "node_modules", "demo-bundle", "package.json")));
 assert.ok(readFileSync(join(profileDir, "blmoadll.toml"), "utf8").includes("[plugins.demo]"));
 
 result = run(["plugin", "check", demo]);
@@ -58,7 +59,8 @@ const local = readFileSync(localPath, "utf8");
 assert.ok(local.includes('extends = ["blmoadll.toml"]'));
 assert.ok(local.includes("# >>> maota plugin dev"));
 assert.ok(local.includes("disabled = false"));
-assert.ok(local.includes(join(demo, "plugin").replaceAll("\\", "\\\\")));
+const installedPlugin = join(profileDir, "node_modules", "demo-bundle", "plugin");
+assert.ok(local.includes(installedPlugin.replaceAll("\\", "\\\\")));
 
 result = run(["plugin", "dev", "--stop"]);
 assert.equal(result.status, 0, result.stderr);
@@ -107,5 +109,16 @@ const after = JSON.parse(readFileSync(join(profileDir, "package.json"), "utf8"))
 };
 assert.equal(after.dependencies?.["demo-bundle"], undefined);
 assert.equal(after.maota?.profile?.bundles?.includes("demo-bundle"), false);
+assert.equal(existsSync(join(profileDir, "node_modules", "demo-bundle")), false);
+
+result = run(["plugin", "init", "demo2"]);
+assert.equal(result.status, 0, result.stderr);
+assert.ok(existsSync(join(profileDir, "node_modules", "demo2", "package.json")));
+result = run(["plugin", "add", "demo2"]);
+assert.equal(result.status, 0, result.stderr);
+assert.ok(existsSync(join(profileDir, "node_modules", "demo2-bundle", "package.json")));
+result = run(["plugin", "remove", "demo2-bundle"]);
+assert.equal(result.status, 0, result.stderr);
+assert.equal(existsSync(join(profileDir, "node_modules", "demo2-bundle")), false);
 
 console.log("plugin ok: init, add, check, dev, doctor and remove without pnpm");

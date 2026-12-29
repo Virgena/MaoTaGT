@@ -147,10 +147,11 @@ function timelineOf(file: SessionFile): SessionMessage[] {
   const timeline: SessionMessage[] = [];
   for (const record of summaries) {
     const archived = archiveMessages(record.archive!.path);
-    if (archived === null) return file.messages;
-    for (const message of archived) {
-      if (message.source?.kind === "compact" || message.role === "system") continue;
-      timeline.push(message);
+    if (archived !== null) {
+      for (const message of archived) {
+        if (message.source?.kind === "compact" || message.role === "system") continue;
+        timeline.push(message);
+      }
     }
     const saved = Math.max(0, record.chars_before - record.chars_after);
     timeline.push({

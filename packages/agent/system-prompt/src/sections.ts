@@ -1,9 +1,19 @@
+import { readFileSync } from "node:fs";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
+
 import { SECTION_ORDERS, type PromptFacts, type SectionInput, type VariableInput } from "./registry.ts";
 
+/// The static prompt is a file of its own beside the package, so its wording is
+/// edited as prose and shipped verbatim (`static/` is in `files`). The trailing
+/// newline is dropped because assembly trims every block it joins.
+function staticPrompt(): string {
+  const path = join(dirname(fileURLToPath(import.meta.url)), "..", "static", "prompt.md");
+  return readFileSync(path, "utf8").replace(/(?:\r?\n)+$/, "");
+}
+
 export const DEFAULTS = {
-  persona:
-    "Use read, glob and edit for files, and pwsh to run commands; do not guess, and do not reach " +
-    "for Unix commands such as tail or sed. Answer in the user's language, briefly.",
+  persona: staticPrompt(),
 };
 
 /// The one line the harness owns and a deployment is not meant to rewrite: a

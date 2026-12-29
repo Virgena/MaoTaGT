@@ -50,7 +50,7 @@ Concurrency is `never`: a command is not declared safe to run beside another cal
 
 ### The approval gate
 
-Before it calls `shell.run`, this tool reads the session's permission policy. In `full` the command runs and nothing is asked. Otherwise a command containing one of the three shapes this tool treats as destructive (`rm `, `> /etc/`, `chmod 777`) is put to `permission/request` first, and only the answer `allowed-once` lets it run.
+Before it calls `shell.run`, this tool reads the session's permission policy. In `full` the command runs and nothing is asked. Otherwise a command is put to `permission/request` first when it contains one of the three shapes this tool treats as destructive (`rm `, `> /etc/`, `chmod 777`), or when it is write-shaped (a redirection target, a write cmdlet such as `Set-Content`, `New-Item`, `Remove-Item` or `Copy-Item`, or an assignment to `$env:TEMP`/`$env:TMP`/`$env:TMPDIR`) and names an absolute or parent-relative path outside the session working directory; only the answer `allowed-once` lets it run.
 
 Any other answer comes back as this tool's own result instead: `{ command, status: "approval denied", ok: false, reason }`, where the reason says which answer it got. A refusal is therefore a normal tool result the model can read, not an error.
 
@@ -76,7 +76,7 @@ The wait is wider than a normal capability call on purpose. `approval_timeout_ms
 | File | Role |
 |---|---|
 | [`src/index.ts`](src/index.ts) | The declaration, the policy read, the forward to `shell.run`, and `selfCheck`. |
-| [`src/approval.ts`](src/approval.ts) | The three shapes, the reason, the call to the gate, and the refusal result. |
+| [`src/approval.ts`](src/approval.ts) | The three shapes, the outside-working-directory write check, the reason, the call to the gate, and the refusal result. |
 | [`src/result.ts`](src/result.ts) | `renderPwshResult`. |
 
 ### The tool is a renderer, not a runner
@@ -87,7 +87,7 @@ The wait is wider than a normal capability call on purpose. `approval_timeout_ms
 
 The model is not offered a working-directory parameter, so it cannot move a command out of the session's directory, and it is not offered a session, a call id or a subagent label either, so it cannot claim to be another session, to be answering a question it was not asked, or to be a subagent it is not. All four are declared with a `host` source, which keeps them out of the published schema and makes them required at run time; `agent-core` fills them from the session and the call before forwarding. A call that arrives without one is a `-32602` naming the missing argument, and the one exception is the subagent label, which is simply absent for a call the session itself made.
 
-Four facts bound these tools. There are no sandbox parameters, so a command that needs more room has nowhere to ask. Only three shapes are flagged, `rm `, `> /etc/` and `chmod 777`, and a destructive command carrying none of them runs without a question. Nothing is offered about the environment, so the model cannot set a variable for the process it starts. And `timeout_ms` is the model's to choose, bounded only by the provider's own ceiling rather than by its default.
+Four facts bound these tools. There are no sandbox parameters, so a command that needs more room has nowhere to ask. Three literal shapes are flagged, `rm `, `> /etc/` and `chmod 777`, plus a lexical check for write-shaped commands naming a path outside the session working directory; a destructive command carrying none of those runs without a question, and the outside-path check does not understand indirection such as `cd` before a relative write. Nothing is offered about the environment, so the model cannot set a variable for the process it starts. And `timeout_ms` is the model's to choose, bounded only by the provider's own ceiling rather than by its default.
 
 -----
 

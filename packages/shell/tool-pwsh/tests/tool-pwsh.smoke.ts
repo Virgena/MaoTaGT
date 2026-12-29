@@ -59,7 +59,24 @@ assert.equal(needsApproval("chmod 777 ."), true, "the third shape is a literal m
 assert.equal(
   needsApproval("Remove-Item -Recurse build"),
   false,
-  "nothing here classifies a command: the shapes are literal",
+  "without a working directory only the three literal shapes are flagged",
+);
+assert.equal(needsApproval("Remove-Item -Recurse build", "E:\\work"), false, "a relative path inside the cwd is fine");
+assert.equal(
+  needsApproval("Remove-Item -Recurse E:\\outside\\junk", "E:\\work"),
+  true,
+  "a write outside the working directory needs approval",
+);
+assert.equal(needsApproval("New-Item E:\\work\\out -ItemType Directory", "E:\\work"), false);
+assert.equal(
+  needsApproval('node "C:\\Program Files\\MaoTaGT\\apps\\cli\\lib\\index.js" plugin add demo 2>&1', "E:\\work"),
+  false,
+  "a read-only command naming an outside path is not a write",
+);
+assert.equal(
+  reasonOf("New-Item E:\\outside\\junk", "E:\\work").includes("writes outside the working directory"),
+  true,
+  "the reason should name the outside write",
 );
 assert.equal(reasonOf("rm -rf build").includes('"rm "'), true, "the reason should name the shape that hit");
 

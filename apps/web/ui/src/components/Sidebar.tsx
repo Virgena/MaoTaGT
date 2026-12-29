@@ -189,7 +189,7 @@ export function Sidebar({
 
   const row = (session: SessionSummary, isPinned: boolean) => (
     <SessionRow
-      key={session.id}
+      key={`${session.cwd}|${session.id}`}
       session={session}
       active={session.id === activeId}
       running={running.includes(session.id)}

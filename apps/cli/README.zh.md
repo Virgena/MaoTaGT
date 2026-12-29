@@ -26,7 +26,7 @@
 | `maota check` | 只检查：跑内核自己的 `--check`，把它的退出码透传出去。 |
 | `maota jobs list\|show\|kill` | 查看或停止当前会话的后台任务。 |
 | `maota cron list\|add\|update\|remove\|run\|pause\|resume` | 管理持久计划。`add` 与 `update` 接收 JSON 对象。 |
-| `maota plugin init\|add\|remove\|dev\|check\|update\|why` | 初始化用户组合包、链接本地组合包、热开发、检查插件，或管理 profile 组合包。 |
+| `maota plugin init\|add\|remove\|dev\|check\|update\|why` | 初始化用户组合包、安装本地组合包、热开发、检查插件，或管理 profile 组合包。 |
 | `maota doctor` | 离线报告 profile、组合包、行、插件检查、hmr 配置与 profile 锁。 |
 | `maota --help` | 打印用法并退出 0。 |
 | `maota --version` | 打印 `maota <版本>` 并退出 0。 |
@@ -50,9 +50,9 @@
 
 插件命令选择 profile（显式 `--profile`，否则 `serve`），并打印选中的 profile 与目录。
 
-- `maota plugin init <dir>` 生成一个 bundle 包和 `plugin/` 插件包，带 `link:./plugin` 依赖与可运行的 `ui.<slug>` 贡献。
-- `maota plugin add <dir>` 不依赖 pnpm 把本地 bundle 目录链接进 profile：写入 `link:` 依赖并把组合包加入 `maota.profile.bundles`。`remove` 撤销两项并重新生成配置。注册表或 git 规格仍通过 profile 内 pnpm 安装，此时 `pnpm` 必须在 `PATH` 上。
-- `maota plugin dev <dir>` 链接组合包，并在 profile 的 `blmoadll.local.toml` 写入一个带标记的托管块，打开 `hmr` 行并把插件入口目录加入它的 `config.roots`。`--stop` 移除这个块。运行中的应用会经配置监听重新协调；若之前没有运行 hmr，需要重启一次应用。
+- `maota plugin init <name>` 在 profile 的 `node_modules/<name>` 下生成 bundle 包和 `plugin/` 插件包，带 `link:./plugin` 依赖与可运行的 `ui.<slug>` 贡献；显式传路径时生成在该路径。
+- `maota plugin add <dir>` 不依赖 pnpm 把本地 bundle 目录安装进 profile：把 bundle 复制到 profile 的 `node_modules/<bundle 名>`，写入 `file:./node_modules/<bundle 名>` 依赖，把组合包加入 `maota.profile.bundles` 并重新生成配置。`remove` 删除依赖、组合包条目与安装副本，不动源目录。注册表或 git 规格仍通过 profile 内 pnpm 安装，此时 `pnpm` 必须在 `PATH` 上。
+- `maota plugin dev <dir>` 以同样方式安装组合包，并在 profile 的 `blmoadll.local.toml` 写入一个带标记的托管块，打开 `hmr` 行并把安装副本里的插件入口目录加入它的 `config.roots`。`--stop` 移除这个块。改动安装副本会在运行中的应用里触发重载；若之前没有运行 hmr，需要重启一次应用。
 - `maota plugin check [dir]` 解析选中 profile 的行（或一个 bundle 目录，并与 profile 的服务合并），用 `--check` 运行每个启用的入口，报告缺失的 inject/registration 服务与重复的 capability 提供者。
 - `maota plugin update` 与 `why` 转发给 pnpm；`update` 会同步组合包声明。
 

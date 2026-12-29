@@ -34,7 +34,7 @@ args = ["<...>/@maota/plugin-host/lib/index.js"]
 |---|---|
 | stdin | `Content-Length` frames from the kernel. A frame carrying `plugin` belongs to that plugin; a frame without one is the control plane. |
 | stdout | `Content-Length` frames to the kernel. Every plugin frame is tagged with `plugin`, and nothing else may write fd 1. |
-| `MAOTA_HOME` | Where the V8 compile cache lives, in `compile-cache` under it. A home that cannot hold it costs startup time and nothing else. |
+| `os.tmpdir()` | The V8 compile cache lives in `maota-compile-cache` under the system temporary directory. A cache that cannot be written costs startup time and nothing else. |
 
 The control plane is the kernel's, never a plugin's. A frame with a `plugin` member may not address it, and the kernel refuses such a call.
 

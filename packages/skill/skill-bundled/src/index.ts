@@ -43,17 +43,13 @@ export const definition: Definition = {
     const ctx = { channel: { log: (): void => {} } } as never;
     const scanned = scanSkillRoot({ dir: skillsDir(), rank: BUNDLED_RANK, source: "bundled" });
     const names = scanned.candidates.map((candidate: SkillCandidate) => candidate.name);
-    const wanted = ["code-review", "commit-and-pr", "debug-repro", "doc-pairs", "plugin-authoring", "skill-authoring", "user-plugin-authoring"];
+    const wanted = ["code-review", "commit-and-pr", "debug-repro", "user-plugin-authoring"];
     if (names.join(",") !== wanted.join(",")) problems.push(`bundled skills are ${names.join(",") || "(none)"}`);
     for (const candidate of scanned.candidates) {
       if (candidate.description.trim() === "") problems.push(`${candidate.name} has no description`);
       if (candidate.rank !== BUNDLED_RANK) problems.push(`${candidate.name} ranked ${candidate.rank}`);
       if (candidate.source !== "bundled") problems.push(`${candidate.name} came from ${candidate.source}`);
       if (candidate.resourceBase?.kind !== "directory") problems.push(`${candidate.name} has no resource base`);
-    }
-    const conditional = scanned.candidates.find((candidate) => candidate.name === "plugin-authoring");
-    if ((conditional?.paths ?? []).join(",") !== "packages/**") {
-      problems.push(`plugin-authoring declares ${String(conditional?.paths)}`);
     }
     const userPlugin = scanned.candidates.find((candidate) => candidate.name === "user-plugin-authoring");
     if (userPlugin === undefined) problems.push("user-plugin-authoring is missing");

@@ -69,7 +69,7 @@ kind: "package-reference"
 |---|---|---|
 | `max_read_bytes` | `262144` | 一次读最多返回多少。它是一个窗口，而不是对可改文件大小的限制。 |
 | `max_write_bytes` | `1048576` | 一次写或一次改最多能产出多少文本。 |
-| `spill_dir` | `$MAOTA_HOME/tmp/tool-results` | 分发器的落盘目录，作为第二个根加入，好让 `read` 能打开落盘的结果。 |
+| `spill_dir` | `<os.tmpdir()>/maota/tool-results` | 分发器的落盘目录，作为第二个根加入，好让 `read` 能打开落盘的结果。 |
 
 ### 拒绝
 

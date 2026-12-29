@@ -57,13 +57,20 @@ export function titleOf(text: unknown): string {
   return all.length > 30 ? `${all.slice(0, 30).join("")}…` : flat;
 }
 
-export async function loadHistory(ctx: Call, sessionId: string, cwd: string | null): Promise<Message[]> {
+export async function loadHistory(
+  ctx: Call,
+  sessionId: string,
+  cwd: string | null,
+): Promise<{ messages: Message[]; title: string }> {
   const reply = (await ctx.channel.call(
     "session",
     "load",
     { id: sessionId, cwd: cwd ?? "" },
-  )) as { messages?: Message[] };
-  return Array.isArray(reply?.messages) ? reply.messages.map(modelMessage) : [];
+  )) as { messages?: Message[]; title?: unknown };
+  return {
+    messages: Array.isArray(reply?.messages) ? reply.messages.map(modelMessage) : [],
+    title: typeof reply?.title === "string" ? reply.title : "",
+  };
 }
 
 function modelMessage(message: Message): Message {

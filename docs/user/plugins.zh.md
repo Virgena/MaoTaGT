@@ -85,17 +85,17 @@ priority 数字更小者获胜；官方条目的 priority 是 100，插件条目
 <a id="authoring-a-user-plugin"></a>
 ## 编写并安装用户插件
 
-用户插件在仓库外开发，经 `$MAOTA_HOME` 下的 profile 加载，不需要改动安装目录。一个用户组合包目录包含 bundle 包（`package.json` 声明 `maota.bundle.patch` 与 `maota.bundle.protocol`，`peerDependencies` 声明 `@maota/plugin-kit`，`dependencies` 拥有它插入的行）、`patch.toml` 以及插件包目录。本地插件依赖写成 `"<name>": "link:./plugin"`，不需要 pnpm 或 node_modules 链接。
+用户插件住在 `$MAOTA_HOME` 下，安装在 profile 的 `node_modules` 里，不需要改动安装目录。一个用户组合包目录包含 bundle 包（`package.json` 声明 `maota.bundle.patch` 与 `maota.bundle.protocol`，`peerDependencies` 声明 `@maota/plugin-kit`，`dependencies` 拥有它插入的行）、`patch.toml` 以及插件包目录。本地插件依赖写成 `"<name>": "link:./plugin"`，不需要 pnpm 或 node_modules 链接。
 
 常用命令（`--profile` 缺省为桌面使用的 `serve`）：
 
 | 命令 | 作用 |
 |---|---|
-| `maota plugin init <dir>` | 生成 bundle 与 `plugin/` 脚手架的纯 JavaScript 插件，含一个可运行的 `ui.<slug>` 贡献。 |
-| `maota plugin add <dir>` | 把本地 bundle 目录以 `link:` 依赖挂进 profile 并启用。 |
-| `maota plugin dev <dir>` | 链接 bundle，并在 `blmoadll.local.toml` 写入托管块，打开 `hmr` 行、把插件入口目录加入 `config.roots`；`--stop` 移除托管块。 |
+| `maota plugin init <name>` | 在 profile 的 `node_modules/<name>` 下生成 bundle 与 `plugin/` 脚手架的纯 JavaScript 插件，含一个可运行的 `ui.<slug>` 贡献；显式传路径时生成在该路径。 |
+| `maota plugin add <dir>` | 把本地 bundle 复制到 profile 的 `node_modules/<bundle 名>`，写入指向该副本的 `file:` 依赖并启用。 |
+| `maota plugin dev <dir>` | 以同样方式安装 bundle，并在 `blmoadll.local.toml` 写入托管块，打开 `hmr` 行、把安装副本里的插件入口目录加入 `config.roots`；`--stop` 移除托管块。 |
 | `maota plugin check [dir]` | 用 `--check` 校验 profile 行或指定的 bundle 目录，报告缺失服务与重复 capability 提供者。 |
-| `maota plugin remove <name-or-dir>` | 移除本地 bundle 依赖。 |
+| `maota plugin remove <name-or-dir>` | 移除本地 bundle 依赖及其安装副本。 |
 | `maota doctor [--json] [--no-check]` | 离线报告 profile、组合包、生效行、入口解析、插件检查、hmr 配置与 profile 锁。 |
 
 插件入口按包名导入 `@maota/plugin-kit`，宿主与 `--check` 会解析到已安装的那一份，不需要写死安装路径。客户端 `script` 必须是自包含的 ES 模块字符串，只能默认导出 `mount(el, api)`（可返回清理函数），不能包含静态导入、相对导入或裸包导入；`mao-*` 自定义元素与 MaoTaUI 样式已经全局可用。客户端模块加载、编译、挂载或渲染失败时，该格子回退到下一个候选（通常是官方占用者），原因显示在插件页的界面扩展区，`window.MaoTaUI.failures()` 也可读取。

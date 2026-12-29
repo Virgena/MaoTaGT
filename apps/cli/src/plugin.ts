@@ -1,4 +1,5 @@
 import { existsSync } from "node:fs";
+import { join } from "node:path";
 
 import { ensureProfile } from "@maota/app-boot";
 
@@ -7,7 +8,7 @@ import { runPluginDev } from "./plugin-dev.ts";
 import {
   anchorPathSpec,
   describeProfile,
-  linkLocalBundle,
+  installLocalBundle,
   localPathOf,
   profileContext,
   readBundleDir,
@@ -28,7 +29,7 @@ function messageOf(error: unknown): string {
 
 export async function runPluginCommand(command: PluginCommand): Promise<number> {
   if (command.action === "init") {
-    return runPluginInit({ args: command.args, cwd: command.cwd, installAnchor: command.installAnchor });
+    return runPluginInit(command);
   }
   if (command.action === "dev") return runPluginDev(command);
   if (command.action === "check") return runPluginCheck(command);
@@ -77,15 +78,16 @@ export async function runPluginCommand(command: PluginCommand): Promise<number> 
   }
 
   if (command.action === "add") {
-    const local = localPathOf(argument, command.cwd);
+    const installed = join(context.dir, "node_modules", ...argument.split("/"));
+    const local = localPathOf(argument, command.cwd) ?? (existsSync(installed) ? installed : undefined);
     if (local !== undefined) {
       if (!existsSync(local)) {
         console.error(`maota plugin add: ${local} does not exist`);
         return 1;
       }
       try {
-        const bundle = await linkLocalBundle(context, local);
-        console.log(`linked ${bundle.name} -> ${bundle.dir}`);
+        const bundle = await installLocalBundle(context, local);
+        console.log(`installed ${bundle.name} -> ${bundle.dir}`);
         return 0;
       } catch (error) {
         console.error(`maota plugin add: ${messageOf(error)}`);
@@ -113,7 +115,8 @@ export async function runPluginCommand(command: PluginCommand): Promise<number> 
     return 0;
   }
 
-  const local = localPathOf(argument, command.cwd);
+  const installed = join(context.dir, "node_modules", ...argument.split("/"));
+  const local = localPathOf(argument, command.cwd) ?? (existsSync(installed) ? installed : undefined);
   let name = argument;
   if (local !== undefined) {
     if (!existsSync(local)) {

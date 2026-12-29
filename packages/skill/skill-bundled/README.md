@@ -1,5 +1,5 @@
 ---
-description: "The shipped-skill provider: the six skills inside its own directory, the lowest rank, and how a project replaces one."
+description: "The shipped-skill provider: the bundled skills inside its own directory, the lowest rank, and how a project replaces one."
 kind: "package-reference"
 ---
 
@@ -9,7 +9,7 @@ English | [中文](README.zh.md)
 
 ## Summary
 
-The skills a deployment ships. Six of them live under `skills/` in this package, one directory with one `SKILL.md` each, and the provider offers them at rank 600: below every local root, so a project that writes its own `code-review` replaces the shipped one instead of colliding with it. Three of the six describe this repository and say so in their descriptions, because the same words mean something else in a project with its own layout. The other three are ordinary engineering work with no project in them. It answers `list` and `load` and nothing else.
+The skills a deployment ships to end users. They live under `skills/` in this package, one directory with one `SKILL.md` each, and the provider offers them at rank 600: below every local root, so a project that writes a skill with the same name replaces the shipped one instead of colliding with it. The skills for developing the MaoTa repository itself live in the checkout's `.agents/skills` directory, not in this package. It answers `list` and `load` and nothing else.
 
 ## Table of Contents
 
@@ -22,18 +22,9 @@ The skills a deployment ships. Six of them live under `skills/` in this package,
 <a id="use-this-package"></a>
 ## Use this package
 
-### The six skills
+### The shipped skills
 
-| Name | About | Conditional |
-|---|---|---|
-| `skill-authoring` | MaoTa only: where a `SKILL.md` goes, which keys this build reads, what belongs in `references/` beside it. | No |
-| `plugin-authoring` | MaoTa only: a package, its manifest, the plugin-kit definition, capability names and bundle rows. | Yes, `packages/**` |
-| `doc-pairs` | MaoTa only: the English, Chinese and record trio, the switcher line, the prose the checker enforces. | No |
-| `code-review` | Reviewing a change in any language or project: boundaries, error paths, cleanup, tests, what to report. | No |
-| `debug-repro` | Diagnosing a failure in any language or project: reproduce, shrink, find the layer that lies, prove the fix. | No |
-| `commit-and-pr` | Running a project's own checks, reading what is staged, writing the message, opening the review. | No |
-
-The three project skills name the repository in their descriptions and again in the first paragraph of their bodies, which is what keeps them from being applied to a project that happens to use the same words. `plugin-authoring` declares `paths: ["packages/**"]`, so it only appears in the catalog once a session has touched something under `packages/`; it is also the live example of conditional activation.
+Each shipped skill is a `skills/<kebab-name>/SKILL.md` directory whose frontmatter `name` equals the directory name. None of them declares `paths`: every shipped skill is active in every session. The repository-only skills live under the MaoTa checkout's `.agents/skills`; the project root provider (rank 100) discovers them there, so they reach repository sessions without being shipped to users.
 
 ### Configuration
 
@@ -56,23 +47,23 @@ None. This provider reads no config key and has no root to point anywhere else: 
 | File | Role |
 |---|---|
 | [`src/index.ts`](src/index.ts) | The provider: where `skills/` is, `list`, `load` and `selfCheck`. |
-| [`skills/`](skills/) | The six skills, each `<name>/SKILL.md`. |
+| [`skills/`](skills/) | The shipped skills, each `<name>/SKILL.md`. |
 
-### Why one package holds six skills
+### Why the skills share one package
 
-A provider can ship as many skills as it wants, and one package is one provider. Splitting these six into several packages would buy nothing: they share a rank, a lifecycle and a reason to exist, and the registry does not care how many candidates one provider offers. A second package earns its place when a set of skills is mounted by a different profile, or when its content grows enough to be released on its own.
+A provider can ship as many skills as it wants, and one package is one provider. Splitting the shipped skills into several packages would buy nothing: they share a rank, a lifecycle and a reason to exist, and the registry does not care how many candidates one provider offers. A second package earns its place when a set of skills is mounted by a different profile, or when its content grows enough to be released on its own.
 
 ### The rank
 
 600 is below every local root, which is the whole point: a project replaces a shipped skill by writing one with the same name in `.agents/skills`, and the shipped text stays as the fallback. Nothing in this package knows which skills a project has.
 
-### Adding a seventh
+### Adding a skill
 
 Add `skills/<kebab-name>/SKILL.md`, with frontmatter whose `name` equals the directory. `selfCheck` reads this directory the way the registry does, so a name that does not parse, an empty description, or a wrong rank fails `pnpm check:plugins` before a session ever runs.
 
-The six are content rather than code: they are prose a model reads, so changing what one does is editing a document, and `selfCheck` can only check their shape. A deployment that wants one gone switches it off with the registry's `disable` rather than editing this package.
+The skills are content rather than code: they are prose a model reads, so changing what one does is editing a document, and `selfCheck` can only check their shape. A deployment that wants one gone switches it off with the registry's `disable` rather than editing this package.
 
-Three of the six say "MaoTa project only" in their description and in the first paragraph of their body. That is load-bearing: they describe this repository's own layout, and a different repository that mounts this provider should shadow them rather than expect them to adapt. The other three are general engineering skills and name no project at all.
+Shipped skills are user-facing. Anything that describes the MaoTa repository's own layout belongs in `.agents/skills` instead of this package.
 
 -----
 

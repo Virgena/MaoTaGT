@@ -409,6 +409,7 @@ export const messages = defineMessages({
   compactRecord: "Folded {n} messages · {before} → {after} chars",
   compactCheckpoint: "Context compacted · {n} messages",
   compactCheckpointSaved: "Compacted session · saved {n} tokens",
+  injectedContext: "Injected context",
   maxSteps: "Max steps per turn",
   maxStepsNote: "How many model calls one turn may make before offering to continue; leave empty for the default 50",
   maxStepsStopped: "This turn stopped at its step ceiling ({n} model calls) with the work unfinished.",

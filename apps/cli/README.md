@@ -26,7 +26,7 @@ English | [中文](README.zh.md)
 | `maota check` | Check only: run the kernel's own `--check` and pass its exit code through. |
 | `maota jobs list\|show\|kill` | Inspect or stop background jobs for the selected session. |
 | `maota cron list\|add\|update\|remove\|run\|pause\|resume` | Manage persistent schedules. `add` and `update` take a JSON object. |
-| `maota plugin init\|add\|remove\|dev\|check\|update\|why` | Scaffold a user bundle, link a local bundle, live-develop it, check its plugins, or manage profile bundles. |
+| `maota plugin init\|add\|remove\|dev\|check\|update\|why` | Scaffold a user bundle, install a local bundle, live-develop it, check its plugins, or manage profile bundles. |
 | `maota doctor` | Offline report of the profile, bundles, rows, plugin checks, hmr roots and the profile lock. |
 | `maota --help` | Print the usage text and exit 0. |
 | `maota --version` | Print `maota <version>` and exit 0. |
@@ -50,9 +50,9 @@ These commands call the `jobs` and `schedule` capabilities. They never write tas
 
 Plugin commands select a profile (explicit `--profile`, otherwise `serve`) and print the chosen profile and directory.
 
-- `maota plugin init <dir>` scaffolds a bundle package plus a `plugin/` package, with `link:./plugin` ownership and a working `ui.<slug>` contribution.
-- `maota plugin add <dir>` links an existing local bundle directory into the profile without pnpm: it writes a `link:` dependency and adds the bundle to `maota.profile.bundles`. `remove` reverses both and regenerates the config. Registry or git specs still use profile-local pnpm; `pnpm` must be on `PATH` for those.
-- `maota plugin dev <dir>` links the bundle and writes a marked block into the profile's `blmoadll.local.toml` that enables the `hmr` row and adds the plugin entry directory to its `config.roots`. `--stop` removes the block. A running app reconciles the configuration change; restart it once if hmr was not running before.
+- `maota plugin init <name>` scaffolds a bundle package plus a `plugin/` package under the profile's `node_modules/<name>`, with `link:./plugin` ownership and a working `ui.<slug>` contribution. An explicit path scaffolds at that path instead.
+- `maota plugin add <dir>` installs an existing local bundle directory into the profile without pnpm: it copies the bundle into the profile's `node_modules/<bundle name>`, writes a `file:./node_modules/<bundle name>` dependency, adds the bundle to `maota.profile.bundles` and regenerates the config. `remove` deletes the dependency, the bundles entry and the installed copy, and leaves the source directory alone. Registry or git specs still use profile-local pnpm; `pnpm` must be on `PATH` for those.
+- `maota plugin dev <dir>` installs the bundle the same way and writes a marked block into the profile's `blmoadll.local.toml` that enables the `hmr` row and adds the installed plugin entry directory to its `config.roots`. `--stop` removes the block. Edits to the installed copy reload in a running app; restart it once if hmr was not running before.
 - `maota plugin check [dir]` resolves the selected profile's rows (or a bundle directory, merged with the profile's services), runs every enabled entry with `--check`, and reports missing inject/registration services and duplicate capability providers.
 - `maota plugin update` and `why` forward to pnpm; `update` reconciles bundle declarations.
 

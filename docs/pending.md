@@ -25,7 +25,7 @@ The v5 pass rebuilt the skills chain, the hook points and the permission gate, a
 - **Spill**: output past `max_output_bytes` is dropped; the result says `truncated` and has no path to the rest.
 - **One budget**: `take()` gives stdout and stderr the full budget each, so a run can return twice the configured maximum. The plan counts them together.
 - **Kill ladder**: a timeout calls `child.kill()` once and reports `timed_out`. Nothing terminates politely, waits, then forces, so a command that ignores the first kill holds the run; `ShellRunResult` has no `forced`.
-- **Destructive classification**: whether a command needs approval comes from the `RISKY` list inside the tool (`packages/shell/tool-pwsh/src/approval.ts`), not from `permission` rules, so a deployment cannot change it without a release.
+- **Destructive classification**: whether a command needs approval comes from the `RISKY` list and the outside-working-directory write check inside the tool (`packages/shell/tool-pwsh/src/approval.ts`), not from `permission` rules, so a deployment cannot change it without a release.
 - **`justification`**: the tool has no parameter for why a command is being run; an approval carries a `reason` the tool wrote and nothing the caller did.
 - **`max_timeout_ms`**: the provider's `timeout_ms` is a default, not a ceiling, so a caller's larger value runs uncapped.
 - **Two facts for the README**: there is no sandbox, and `signal` in a result is a name for "the kill was a terminate" rather than a POSIX signal.

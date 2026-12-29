@@ -6,7 +6,7 @@
 /// untagged ones are the control plane, tagged ones belong to a plugin.
 
 import { enableCompileCache } from "node:module";
-import { homedir } from "node:os";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 import { frameReader, installHostAdapter } from "@maota/plugin-kit";
@@ -126,9 +126,8 @@ function protectPipe(): void {
 
 function enableCompileCacheSafely(): void {
   try {
-    const home = process.env.MAOTA_HOME ?? join(homedir(), ".maota");
-    enableCompileCache(join(home, "compile-cache"));
+    enableCompileCache(join(tmpdir(), "maota-compile-cache"));
   } catch {
-    // A home that cannot hold a cache costs startup time, not correctness.
+    // A cache that cannot be written costs startup time, not correctness.
   }
 }

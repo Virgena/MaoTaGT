@@ -35,14 +35,14 @@ kind: "package-reference"
 
 | 键 | 默认 | 含义 |
 |---|---|---|
-| `persona` | 内置口吻 | 部署方对自己身份的声明，会替换 `persona` 段落的文本。 |
+| `persona` | `static/prompt.md` 的文本 | 部署方对自己身份的声明，会替换 `persona` 段落的文本。 |
 
 ### 内置段落
 
 | 段落 | 顺序 | 陈述什么 |
 |---|---|---|
 | `harness` | `-1000` | 部署方不该改写的唯一一行，点名 harness 与平台。永不插值。 |
-| `persona` | `0` | 配置的人设，或本轮被交给的那一个。永不插值，所以带花括号的人设原样通过。 |
+| `persona` | `0` | 配置的人设，或本轮被交给的那一个，缺省为 `static/prompt.md` 里的静态提示词。永不插值，所以带花括号的人设原样通过。 |
 | `working-directory` | `900` | `working directory: {{cwd}}`；本轮没有工作目录时什么都不说。 |
 | `approval` | `1000` | 每种策略一句话：`ask` 说明被标记的命令等待用户裁决且拒绝是终局，`auto` 说明无需询问即批准，`full` 说明命令直接执行。其他模式什么都不说。 |
 
@@ -64,7 +64,7 @@ kind: "package-reference"
 |---|---|
 | [`src/render.ts`](src/render.ts) | `interpolate` 与 `joinBlocks`。 |
 | [`src/registry.ts`](src/registry.ts) | `SECTION_ORDERS`、层次合并、校验器与 `Registry`。 |
-| [`src/sections.ts`](src/sections.ts) | `DEFAULTS`、`HARNESS`、`approvalText` 与 `builtins`。 |
+| [`src/sections.ts`](src/sections.ts) | `DEFAULTS`（从 [`static/prompt.md`](static/prompt.md) 读取的静态提示词）、`HARNESS`、`approvalText` 与 `builtins`。 |
 | [`src/index.ts`](src/index.ts) | 定义本身：配置、四个方法、内置段落的就座与自检。 |
 
 ### 段落与变量

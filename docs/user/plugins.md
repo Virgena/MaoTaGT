@@ -85,17 +85,17 @@ Lower `priority` numbers win; official entries use priority 100 and plugin entri
 <a id="authoring-a-user-plugin"></a>
 ## Authoring and installing a user plugin
 
-User plugins are developed outside the repository and loaded through a profile under `$MAOTA_HOME`; the installation directory is never edited. A user bundle directory contains a bundle package (`package.json` declaring `maota.bundle.patch` and `maota.bundle.protocol`, `peerDependencies` for `@maota/plugin-kit`, and `dependencies` owning its rows), a `patch.toml`, and the plugin package directory. Local plugin dependencies use `"<name>": "link:./plugin"`, which needs neither pnpm nor node_modules links.
+User plugins live under `$MAOTA_HOME`, installed into a profile's `node_modules`; the installation directory is never edited. A user bundle directory contains a bundle package (`package.json` declaring `maota.bundle.patch` and `maota.bundle.protocol`, `peerDependencies` for `@maota/plugin-kit`, and `dependencies` owning its rows), a `patch.toml`, and the plugin package directory. Local plugin dependencies use `"<name>": "link:./plugin"`, which needs neither pnpm nor node_modules links.
 
 Common commands (`--profile` defaults to the desktop profile `serve`):
 
 | Command | Effect |
 |---|---|
-| `maota plugin init <dir>` | Scaffolds a bundle and a plain JavaScript `plugin/` package with a working `ui.<slug>` contribution. |
-| `maota plugin add <dir>` | Links the local bundle directory into the profile with a `link:` dependency and enables it. |
-| `maota plugin dev <dir>` | Links the bundle and writes a managed block into `blmoadll.local.toml` that enables the `hmr` row and adds the plugin entry directory to `config.roots`; `--stop` removes the block. |
+| `maota plugin init <name>` | Scaffolds a bundle and a plain JavaScript `plugin/` package under the profile's `node_modules/<name>` with a working `ui.<slug>` contribution. An explicit path scaffolds at that path instead. |
+| `maota plugin add <dir>` | Copies the local bundle into the profile's `node_modules/<bundle name>`, writes a `file:` dependency on the copy and enables it. |
+| `maota plugin dev <dir>` | Installs the bundle the same way and writes a managed block into `blmoadll.local.toml` that enables the `hmr` row and adds the installed plugin entry directory to `config.roots`; `--stop` removes the block. |
 | `maota plugin check [dir]` | Validates profile rows or one bundle directory with `--check`, reporting missing services and duplicate capability providers. |
-| `maota plugin remove <name-or-dir>` | Removes a local bundle dependency. |
+| `maota plugin remove <name-or-dir>` | Removes a local bundle dependency and its installed copy. |
 | `maota doctor [--json] [--no-check]` | Offline report of the profile, bundles, effective rows, entry resolution, plugin checks, hmr configuration and the profile lock. |
 
 A plugin entry imports `@maota/plugin-kit` by package name; the host and `--check` resolve it to the installed copy, so no installation path is hardcoded. A client `script` is one self-contained ES module string whose only default export is `mount(el, api)` (optionally returning a cleanup function); it cannot contain static, relative or bare imports. `mao-*` custom elements and MaoTaUI styles are already global. When a client module fails to load, compile, mount or render, its cell falls back to the next candidate (normally the official occupant); the reason appears in the Plugins page interface-extensions section and through `window.MaoTaUI.failures()`.

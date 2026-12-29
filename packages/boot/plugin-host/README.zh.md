@@ -34,7 +34,7 @@ args = ["<...>/@maota/plugin-host/lib/index.js"]
 |---|---|
 | stdin | 来自内核的 `Content-Length` 帧。带 `plugin` 的帧属于该插件；不带的是控制面。 |
 | stdout | 发往内核的 `Content-Length` 帧。插件的每一帧都带 `plugin`，除它以外不许写 fd 1。 |
-| `MAOTA_HOME` | V8 编译缓存所在的位置，位于其下的 `compile-cache`。放不下只影响启动时间，不影响正确性。 |
+| `os.tmpdir()` | V8 编译缓存放在系统临时目录下的 `maota-compile-cache`。写不进去只影响启动时间，不影响正确性。 |
 
 控制面属于内核，不属于插件。带 `plugin` 成员的帧不能调用它，内核会拒绝这类调用。
 

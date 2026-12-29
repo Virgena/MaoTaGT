@@ -138,11 +138,23 @@ export async function runAgent(params: any, ctx: Call): Promise<void> {
     }
   }
 
-  const history: Message[] = sub ? [] : await loadHistory(ctx, sessionId, cwd);
+  const loaded = sub ? { messages: [], title: "" } : await loadHistory(ctx, sessionId, cwd);
+  const history: Message[] = loaded.messages;
   if (input !== "") history.push({ role: "user", content: input, ...(source === null ? {} : { source }) });
   history.push(...sourcedMessages(prompt?.context ?? []));
-  const first = history.find((message) => message.role === "user" && typeof message.content === "string");
-  const title = origin !== null && origin.description !== "" ? origin.description : titleOf(first?.content);
+  const first = history.find(
+    (message) =>
+      message.role === "user" &&
+      typeof message.content === "string" &&
+      message.source === undefined &&
+      (message.name === undefined || message.name === ""),
+  );
+  const title =
+    origin !== null && origin.description !== ""
+      ? origin.description
+      : loaded.title !== ""
+        ? loaded.title
+        : titleOf(first?.content);
   await persist(ctx, sessionId, cwd, history, title, origin, null, level);
 
   await record("SessionStart", { ...self });

@@ -21,7 +21,7 @@ MaoTa runs commands and edits files on the user's own machine, so one decision h
 
 Every tool call goes through one funnel: `agent-core` calls the `tools` capability, the dispatcher looks the tool up and forwards the arguments to `tool.<name>/run`. That funnel is also where a gate belongs, because it is the last point at which a call can be stopped before it touches the machine.
 
-This version puts the gate one step inside that funnel: the tool itself, not the dispatcher, decides whether an operation needs an answer and asks for it. There is exactly one ask originator, `tool-pwsh`, and it stops on three shapes (`rm `, `> /etc/`, `chmod 777`). No rule table ships, because what counts as destructive is a property of the tool that would run it: a second tool that wants a gate makes the same `permission/request` call and needs no change here.
+This version puts the gate one step inside that funnel: the tool itself, not the dispatcher, decides whether an operation needs an answer and asks for it. There is exactly one ask originator, `tool-pwsh`, and it stops on three shapes (`rm `, `> /etc/`, `chmod 777`) and on write-shaped commands that name a path outside the session working directory. No rule table ships, because what counts as destructive is a property of the tool that would run it: a second tool that wants a gate makes the same `permission/request` call and needs no change here.
 
 `tools.call` remains the documented extension point for a gate that sits centrally; this version does not implement that forwarding. Either way the kernel knows nothing: no tool, no command, no permission.
 
@@ -108,7 +108,7 @@ The CLI registers no answerer. An `ask` deployment driven from a terminal theref
 ## What this does not cover
 
 - The gate decides whether an operation runs. It decides nothing about what the operation may touch once it runs: the file tools keep their own workspace containment, and a shell command is still bounded only by the shell provider.
-- No classifier decides what is destructive. The one ask originator reads three fixed shapes, and a command that hides a destructive act outside those shapes is not flagged.
+- No classifier decides what is destructive. The one ask originator reads three fixed shapes and a lexical check for writes outside the session working directory, and a command that hides a destructive act or an outside write outside those checks is not flagged.
 - No rule table, no hard deny list, and no remembered grant: every flagged operation is a fresh question.
 - No multi-answerer arbitration. Every registered answerer may settle a question, and the first answer wins.
 - No sandbox. A permitted command runs the way it always ran.

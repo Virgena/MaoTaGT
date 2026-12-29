@@ -414,6 +414,7 @@ export const messages = defineMessages({
   compactRecord: "折叠 {n} 条消息 · {before} → {after} 字符",
   compactCheckpoint: "上下文已压缩 · {n} 条消息",
   compactCheckpointSaved: "上下文已压缩 · 节省 {n} tokens",
+  injectedContext: "注入的上下文",
   errKey: "API key 无效或没权限",
   errRate: "网关限流, 稍后再试",
   errGateway: "网关错误, 检查 base_url",

@@ -1,8 +1,8 @@
 import { spawnSync } from "node:child_process";
-import { existsSync, readFileSync, statSync, writeFileSync } from "node:fs";
+import { cpSync, existsSync, mkdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { fileURLToPath } from "node:url";
-import { dirname, join, resolve } from "node:path";
+import { basename, dirname, join, resolve } from "node:path";
 
 import { choosePluginProfile, ensureProfile, maotaHome, profileDir } from "@maota/app-boot";
 
@@ -194,11 +194,51 @@ export function reconcile(dir: string, previous: ProfileManifest): ProfileManife
   return updated;
 }
 
-export async function linkLocalBundle(context: ProfileContext, target: string): Promise<BundleInfo> {
-  const bundle = readBundleDir(target);
+function installedDirOf(context: ProfileContext, name: string): string {
+  if (name.includes("..") || name.startsWith("/") || name.startsWith("\\") || /^[A-Za-z]:/.test(name)) {
+    throw new Error(`${JSON.stringify(name)} is not a valid bundle package name`);
+  }
+  return join(context.dir, "node_modules", ...name.split("/"));
+}
+
+function samePath(left: string, right: string): boolean {
+  const a = resolve(left);
+  const b = resolve(right);
+  return process.platform === "win32" ? a.toLowerCase() === b.toLowerCase() : a === b;
+}
+
+function localTargetOf(context: ProfileContext, spec: string): string | undefined {
+  if (!spec.startsWith("link:") && !spec.startsWith("file:")) return undefined;
+  const raw = spec.slice(spec.indexOf(":") + 1);
+  if (raw === "") return undefined;
+  try {
+    return raw.startsWith("file://") ? fileURLToPath(raw) : resolve(context.dir, raw);
+  } catch {
+    return undefined;
+  }
+}
+
+/// Installing copies the bundle into the profile's own `node_modules` and records
+/// a `file:` dependency on the copy, so the profile is self-contained: the
+/// source directory the user ran the command from can be renamed or removed.
+export async function installLocalBundle(context: ProfileContext, source: string): Promise<BundleInfo> {
+  const bundle = readBundleDir(source);
   await ensureProfile(context.home, context.profile, context.installAnchor);
+  const target = installedDirOf(context, bundle.name);
+  if (!samePath(bundle.dir, target)) {
+    rmSync(target, { recursive: true, force: true });
+    mkdirSync(dirname(target), { recursive: true });
+    cpSync(resolve(bundle.dir), target, {
+      recursive: true,
+      filter: (path) => {
+        const name = basename(path);
+        return name !== "node_modules" && name !== ".git";
+      },
+    });
+  }
   const manifest = readProfileManifest(context.dir);
-  const dependencies = { ...(manifest.dependencies ?? {}), [bundle.name]: `link:${resolve(bundle.dir)}` };
+  const spec = `file:./node_modules/${bundle.name}`;
+  const dependencies = { ...(manifest.dependencies ?? {}), [bundle.name]: spec };
   const bundles = manifest.maota?.profile?.bundles ?? [];
   const nextBundles = bundles.includes(bundle.name) ? bundles : [...bundles, bundle.name];
   writeProfileManifest(context.dir, {
@@ -207,14 +247,15 @@ export async function linkLocalBundle(context: ProfileContext, target: string): 
     maota: { ...manifest.maota, profile: { ...manifest.maota?.profile, bundles: nextBundles } },
   });
   await ensureProfile(context.home, context.profile, context.installAnchor);
-  return bundle;
+  return { ...bundle, dir: target };
 }
 
 export async function unlinkLocalBundle(context: ProfileContext, name: string): Promise<boolean> {
   const manifest = readProfileManifest(context.dir);
   const spec = manifest.dependencies?.[name];
   if (spec === undefined) return false;
-  if (!spec.startsWith("link:") && !spec.startsWith("file:")) return false;
+  const target = localTargetOf(context, spec);
+  if (target === undefined) return false;
   const dependencies = { ...(manifest.dependencies ?? {}) };
   delete dependencies[name];
   const bundles = (manifest.maota?.profile?.bundles ?? []).filter((item) => item !== name);
@@ -223,6 +264,13 @@ export async function unlinkLocalBundle(context: ProfileContext, name: string): 
     dependencies,
     maota: { ...manifest.maota, profile: { ...manifest.maota?.profile, bundles } },
   });
+  const nodeModules = resolve(context.dir, "node_modules");
+  const resolvedTarget = resolve(target);
+  const insideNodeModules =
+    process.platform === "win32"
+      ? resolvedTarget.toLowerCase().startsWith(`${nodeModules.toLowerCase()}\\`) || resolvedTarget.toLowerCase().startsWith(`${nodeModules.toLowerCase()}/`)
+      : resolvedTarget.startsWith(`${nodeModules}/`);
+  if (insideNodeModules) rmSync(resolvedTarget, { recursive: true, force: true });
   await ensureProfile(context.home, context.profile, context.installAnchor);
   return true;
 }

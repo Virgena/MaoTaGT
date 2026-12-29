@@ -72,13 +72,13 @@ const toolkit = defineTools([
       const subagent =
         typeof args.subagent === "object" && args.subagent !== null ? (args.subagent as SubagentRef) : undefined;
       const mode = await modeOf(call, sessionId, cwd);
-      if (mode !== "full" && needsApproval(command)) {
+      if (mode !== "full" && needsApproval(command, cwd)) {
         const target: ApprovalTarget = {
           session_id: sessionId,
           cwd,
           tool: "pwsh",
           ...(callId === undefined ? {} : { call_id: callId }),
-          reason: reasonOf(command),
+          reason: reasonOf(command, cwd),
           ...(subagent === undefined ? {} : { subagent }),
         };
         const outcome = await requestApproval(call, target, settings.approval_timeout_ms);
@@ -142,6 +142,27 @@ export const definition: Definition = {
       problems.push("one of the three destructive shapes was not recognized");
     }
     if (needsApproval("Get-ChildItem")) problems.push("an ordinary command was called destructive");
+    if (!needsApproval("New-Item E:\\outside\\junk -ItemType Directory", "E:\\work")) {
+      problems.push("a write outside the working directory was not flagged");
+    }
+    if (!needsApproval("Set-Content ..\\other\\a.txt x", "E:\\work\\sub")) {
+      problems.push("a parent-relative write was not flagged");
+    }
+    if (!needsApproval("$env:TEMP = 'E:\\maota-tmp'; pnpm build", "E:\\work")) {
+      problems.push("a temp redirect outside the working directory was not flagged");
+    }
+    if (needsApproval("New-Item E:\\work\\out -ItemType Directory", "E:\\work")) {
+      problems.push("a write inside the working directory was flagged");
+    }
+    if (needsApproval("New-Item .\\build\\out -ItemType Directory", "E:\\work")) {
+      problems.push("a relative write inside the working directory was flagged");
+    }
+    if (needsApproval('node "C:\\Program Files\\MaoTaGT\\apps\\cli\\lib\\index.js" plugin add demo', "E:\\work")) {
+      problems.push("a read-only command naming an outside path was flagged");
+    }
+    if (!reasonOf("New-Item E:\\outside\\junk", "E:\\work").includes("writes outside the working directory")) {
+      problems.push("the reason did not name the outside write");
+    }
 
     const capabilities = toolkit.provides;
     if (capabilities.join(",") !== "tool.pwsh") problems.push(`the toolkit provides ${capabilities.join(", ")}`);

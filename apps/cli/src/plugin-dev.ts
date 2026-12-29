@@ -11,7 +11,7 @@ import { parse } from "smol-toml";
 
 import {
   describeProfile,
-  linkLocalBundle,
+  installLocalBundle,
   localPathOf,
   type PluginCommand,
   profileContext,
@@ -132,11 +132,12 @@ export async function runPluginDev(command: PluginCommand): Promise<number> {
   }
   let bundle;
   try {
-    bundle = await linkLocalBundle(context, target);
+    bundle = await installLocalBundle(context, target);
   } catch (error) {
     console.error(`maota plugin dev: ${error instanceof Error ? error.message : String(error)}`);
     return 1;
   }
+  console.log(`installed ${bundle.name} -> ${bundle.dir}`);
 
   const resolved = await resolveBundleRows(bundlesOfProfile(context.dir, context.profile), context.installAnchor, context.dir);
   const hmrRow = resolved.rows.find((row) => row.name === "@maota/hmr");
@@ -154,7 +155,7 @@ export async function runPluginDev(command: PluginCommand): Promise<number> {
 
   let localRows;
   try {
-    localRows = await resolveDirectoryRows(target, context.installAnchor);
+    localRows = await resolveDirectoryRows(bundle.dir, context.installAnchor);
   } catch (error) {
     console.error(`maota plugin dev: ${error instanceof Error ? error.message : String(error)}`);
     return 1;
@@ -205,6 +206,6 @@ export async function runPluginDev(command: PluginCommand): Promise<number> {
   writeFileSync(userLayer, next);
   console.log(`watching ${entryDirs.join(", ")}`);
   console.log(`wrote the managed dev block to ${userLayer}`);
-  console.log("edits reload the plugin in a running app; restart the app once if hmr was not running before");
+  console.log("edits to the installed plugin reload in a running app; restart the app once if hmr was not running before");
   return 0;
 }

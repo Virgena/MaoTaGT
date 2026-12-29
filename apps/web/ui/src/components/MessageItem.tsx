@@ -193,6 +193,20 @@ export function MessageItem({
   if (message.source?.kind === "skill-catalog") {
     return null;
   }
+  /// Hook context (memory notes, agent instructions) is written by the harness
+  /// for the model, not by a person: it folds into a grey note and its text
+  /// stays preformatted, so markdown headings inside it never take over the
+  /// conversation.
+  if (message.name?.startsWith("hook:")) {
+    return (
+      <details className="msg-note msg-hook">
+        <summary className="note-summary">
+          {t("injectedContext")} · {message.name.slice(5)}
+        </summary>
+        <pre className="note-body">{String(message.content ?? "")}</pre>
+      </details>
+    );
+  }
 
   if (message.role === "user") {
     return (

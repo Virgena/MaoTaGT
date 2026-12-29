@@ -35,14 +35,14 @@ The loop owns the conversation but not the words that open it: `agent-core` hand
 
 | Key | Default | Meaning |
 |---|---|---|
-| `persona` | the built-in voice | What the deployment says it is. It replaces the `persona` section's text. |
+| `persona` | the text of `static/prompt.md` | What the deployment says it is. It replaces the `persona` section's text. |
 
 ### The built-in sections
 
 | Section | Order | What it states |
 |---|---|---|
 | `harness` | `-1000` | The one line a deployment is not meant to rewrite, naming the harness and the platform. It is never interpolated. |
-| `persona` | `0` | The configured person, or the one this turn was handed. It is never interpolated, so a persona carrying braces comes through as written. |
+| `persona` | `0` | The configured persona, or the one this turn was handed, which defaults to the static prompt in `static/prompt.md`. It is never interpolated, so a persona carrying braces comes through as written. |
 | `working-directory` | `900` | `working directory: {{cwd}}`, or nothing at all when the turn has none. |
 | `approval` | `1000` | One sentence per policy: `ask` says a flagged command waits for the user and a refusal is final, `auto` says it is approved without asking, `full` says commands run without asking. Any other mode says nothing. |
 
@@ -64,7 +64,7 @@ The loop owns the conversation but not the words that open it: `agent-core` hand
 |---|---|
 | [`src/render.ts`](src/render.ts) | `interpolate` and `joinBlocks`. |
 | [`src/registry.ts`](src/registry.ts) | `SECTION_ORDERS`, the layer merge, the validators and the `Registry`. |
-| [`src/sections.ts`](src/sections.ts) | `DEFAULTS`, `HARNESS`, `approvalText` and `builtins`. |
+| [`src/sections.ts`](src/sections.ts) | `DEFAULTS` (the static prompt read from [`static/prompt.md`](static/prompt.md)), `HARNESS`, `approvalText` and `builtins`. |
 | [`src/index.ts`](src/index.ts) | The definition: config, the four methods, the seating of the built-ins and the self check. |
 
 ### Sections and variables
