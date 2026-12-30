@@ -1,5 +1,10 @@
+import { useState } from "react";
+
 import type { IconName } from "maotaui/icons";
+import { describe } from "../lib/errors.ts";
 import { useLang, useT } from "../lib/i18n.ts";
+import { exportPluginArchive } from "../lib/pluginExport.ts";
+import { isImportantPlugin } from "../lib/pluginCatalog.ts";
 import { openExternal, type PluginInfoView, type SkillSummary } from "../lib/rpc.ts";
 import { CATEGORY_KEYS, pluginCategory, pluginCopy } from "../lib/pluginCatalog.ts";
 import { PluginConfigPanel } from "./PluginConfigPanel.tsx";
@@ -34,6 +39,8 @@ export function PluginDetail({
 }) {
   const t = useT();
   const lang = useLang();
+  const [exporting, setExporting] = useState(false);
+  const [exportError, setExportError] = useState<string | null>(null);
   const copy = pluginCopy(id, lang);
   const category = pluginCategory(id);
   const categoryLabel = t(CATEGORY_KEYS[category]);
@@ -133,6 +140,29 @@ export function PluginDetail({
             disabled={toggling}
             onChange={onEnabledChange}
           />
+          {!isImportantPlugin(id) ? (
+            <button
+              type="button"
+              className="plugins-icon-button"
+              title={t("pluginExport")}
+              aria-label={t("pluginExport")}
+              disabled={exporting}
+              onClick={() => {
+                if (exporting) return;
+                setExporting(true);
+                setExportError(null);
+                void exportPluginArchive(id)
+                  .catch((error: unknown) => {
+                    setExportError(`${t("pluginExportFailed")}: ${describe(error)}`);
+                  })
+                  .finally(() => {
+                    setExporting(false);
+                  });
+              }}
+            >
+              <mao-icon name="download" size={15} />
+            </button>
+          ) : null}
           <button
             type="button"
             className="plugins-icon-button"
@@ -144,6 +174,11 @@ export function PluginDetail({
           </button>
         </div>
       </header>
+      {exportError === null ? null : (
+        <mao-notice className="plugins-notice" tone="danger" aria-live="assertive">
+          {exportError}
+        </mao-notice>
+      )}
 
       <section className="plugin-detail-section">
         <h2 className="plugin-detail-section-title">{t("pluginDetailIntro")}</h2>

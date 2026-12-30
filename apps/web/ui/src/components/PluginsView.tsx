@@ -5,12 +5,15 @@ import { describe } from "../lib/errors.ts";
 import { useLang, useT } from "../lib/i18n.ts";
 import {
   CATEGORY_ICONS,
+  isImportantPlugin,
   isPluginConfigurable,
   pluginCategory,
   pluginCopy,
 } from "../lib/pluginCatalog.ts";
 import { call, type AppInfo, type PluginInfoView, type SkillSummary } from "../lib/rpc.ts";
 import { PluginDetail } from "./PluginDetail.tsx";
+import { PluginImportDialog, type PluginImportMode } from "./PluginImportDialog.tsx";
+import { Popover } from "./Popover.tsx";
 import { SkillDetail } from "./SkillDetail.tsx";
 import { IconTile, PluginSwitch, SkillLinkRow } from "./pluginParts.tsx";
 
@@ -41,6 +44,8 @@ export function PluginsView({
   const [metaState, setMetaState] = useState<"loading" | "ready" | "error">("loading");
   const [toggling, setToggling] = useState<string | null>(null);
   const [toggleError, setToggleError] = useState<string | null>(null);
+  const [addOpen, setAddOpen] = useState(false);
+  const [importMode, setImportMode] = useState<PluginImportMode | null>(null);
   const [refreshing, setRefreshing] = useState(false);
   const [refreshError, setRefreshError] = useState<string | null>(null);
   const searchRef = useRef<HTMLInputElement>(null);
@@ -144,11 +149,11 @@ export function PluginsView({
     [pluginMeta],
   );
   const builtinConfigurable = useMemo(
-    () => configurablePlugins.filter((plugin) => plugin.official),
+    () => configurablePlugins.filter((plugin) => plugin.official && isImportantPlugin(plugin.id)),
     [configurablePlugins],
   );
   const externalConfigurable = useMemo(
-    () => configurablePlugins.filter((plugin) => !plugin.official),
+    () => configurablePlugins.filter((plugin) => !plugin.official || !isImportantPlugin(plugin.id)),
     [configurablePlugins],
   );
 
@@ -483,15 +488,72 @@ export function PluginsView({
                 <h1>{t("plugins")}</h1>
                 <p>{t("pluginsSubtitle")}</p>
               </div>
-              <button
-                type="button"
-                className="plugins-refresh"
-                disabled={refreshing}
-                onClick={() => void refresh()}
-              >
-                <mao-icon name="refresh-cw" size={15} className={refreshing ? "is-spinning" : undefined} />
-                {t("uiRefresh")}
-              </button>
+              <div className="plugins-head-actions">
+                <button
+                  type="button"
+                  className="plugins-refresh is-icon"
+                  title={t("uiRefresh")}
+                  aria-label={t("uiRefresh")}
+                  disabled={refreshing}
+                  onClick={() => void refresh()}
+                >
+                  <mao-icon
+                    name="refresh-cw"
+                    size={15}
+                    className={refreshing ? "is-spinning" : undefined}
+                  />
+                </button>
+                <Popover
+                  className="plugins-action-anchor plugins-add-anchor"
+                  title={t("pluginAdd")}
+                  open={addOpen}
+                  outside
+                  align="end"
+                  portalPlacement="below"
+                  onToggle={() => setAddOpen((open) => !open)}
+                  onClose={() => setAddOpen(false)}
+                  label={
+                    <>
+                      <mao-icon name="plus" size={15} />
+                      <span>{t("pluginAdd")}</span>
+                      <mao-icon name="chevron-down" size={13} />
+                    </>
+                  }
+                >
+                  <div className="plugins-menu" role="menu">
+                    <button
+                      type="button"
+                      role="menuitem"
+                      className="option plugins-menu-option"
+                      onClick={() => {
+                        setAddOpen(false);
+                        setImportMode("network");
+                      }}
+                    >
+                      <mao-icon name="external-link" size={14} />
+                      <span className="option-text">
+                        <span className="option-name">{t("pluginImportNetwork")}</span>
+                        <span className="option-note">{t("pluginImportNetworkNote")}</span>
+                      </span>
+                    </button>
+                    <button
+                      type="button"
+                      role="menuitem"
+                      className="option plugins-menu-option"
+                      onClick={() => {
+                        setAddOpen(false);
+                        setImportMode("local");
+                      }}
+                    >
+                      <mao-icon name="folder-input" size={14} />
+                      <span className="option-text">
+                        <span className="option-name">{t("pluginImportLocal")}</span>
+                        <span className="option-note">{t("pluginImportLocalNote")}</span>
+                      </span>
+                    </button>
+                  </div>
+                </Popover>
+              </div>
             </header>
             {refreshError === null ? null : (
               <mao-notice className="plugins-notice" tone="danger" aria-live="assertive">
@@ -550,6 +612,16 @@ export function PluginsView({
           renderDetail()
         )}
       </div>
+      {importMode === null ? null : (
+        <PluginImportDialog
+          key={importMode}
+          mode={importMode}
+          onClose={() => setImportMode(null)}
+          onImported={async () => {
+            await refresh();
+          }}
+        />
+      )}
     </main>
   );
 }

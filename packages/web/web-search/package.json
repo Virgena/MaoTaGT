@@ -1,7 +1,6 @@
 {
-  "name": "maota-web-search",
-  "version": "0.1.0",
-  "private": true,
+  "name": "@maota/web-search",
+  "version": "0.1.1",
   "type": "module",
   "main": "lib/index.js",
   "exports": {
@@ -16,6 +15,10 @@
     "@maota/plugin-kit": "workspace:*"
   },
   "types": "lib/index.d.ts",
+  "license": "MIT",
+  "publishConfig": {
+    "access": "public"
+  },
   "files": [
     "lib"
   ]

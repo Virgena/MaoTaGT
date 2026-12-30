@@ -9,7 +9,7 @@ import { CallError, runPlugin, type Channel, type Definition, type Route } from 
 
 import { createBridge, type Bridge } from "./bridge.ts";
 import { pickDirectory } from "./dirs.ts";
-import { listPlugins, savePluginConfig, savePluginEnabled } from "./plugins.ts";
+import { exportPlugin, importLocalPlugin, importPlugin, listPlugins, savePluginConfig, savePluginEnabled } from "./plugins.ts";
 import type { AppInfo, HostCatalog } from "./protocol.ts";
 import { fetchUpdates } from "./releases.ts";
 import { isWebSlot } from "./slots.ts";
@@ -214,7 +214,17 @@ async function rpc(request: IncomingMessage, response: ServerResponse): Promise<
                         typeof params.id === "string" ? params.id : "",
                         params.enabled === true,
                       )
-                  : await bridge.handle(method, params);
+                    : method === "plugins.import"
+                      ? await importPlugin(typeof params.source === "string" ? params.source : "")
+                      : method === "plugins.import_local"
+                        ? await importLocalPlugin({
+                            ...(typeof params.path === "string" ? { path: params.path } : {}),
+                            ...(typeof params.filename === "string" ? { filename: params.filename } : {}),
+                            ...(typeof params.data === "string" ? { data: params.data } : {}),
+                          })
+                        : method === "plugins.export"
+                          ? await exportPlugin(typeof params.id === "string" ? params.id : "")
+                          : await bridge.handle(method, params);
     json(response, { result: result ?? null });
   } catch (error) {
     json(response, { error: { code: codeOf(error), message: messageOf(error) } });

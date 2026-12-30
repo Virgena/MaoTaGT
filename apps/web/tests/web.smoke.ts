@@ -26,7 +26,8 @@ import {
 } from "./harness.ts";
 import { groupTraceTools, toolTarget, transcriptBlocks } from "../ui/src/execution.ts";
 import { reasoningFallback } from "../ui/src/thinking.ts";
-import { expandUserSkills } from "../src/bridge.ts";
+import { expandUserSkills, createBridge } from "../src/bridge.ts";
+import type { HostEvent } from "../src/protocol.ts";
 
 console.log(`web smoke: ${base}\n`);
 
@@ -104,6 +105,77 @@ await check("execution trace grouping", async () => {
     false,
     "the available skill catalog should not appear as conversation content",
   );
+});
+
+await check("live turns reach late subscribers and reserve the session", async () => {
+  const queue: unknown[] = [];
+  let notify: (() => void) | null = null;
+  const push = (value: unknown): void => {
+    queue.push(value);
+    notify?.();
+    notify = null;
+  };
+  const gate: { resolve?: () => void } = {};
+  const skillGate = new Promise<void>((resolve) => { gate.resolve = resolve; });
+  const stream = {
+    [Symbol.asyncIterator]() {
+      return this;
+    },
+    async next() {
+      while (queue.length === 0) await new Promise<void>((resolve) => { notify = resolve; });
+      return { value: queue.shift(), done: false };
+    },
+    async return() {
+      return { value: undefined, done: true };
+    },
+    cancel() {},
+  };
+  const channel = {
+    async call(capability: string, method: string) {
+      if (capability === "skill" && method === "list") {
+        await skillGate;
+        throw new Error("no skills");
+      }
+      throw new Error(`unexpected call ${capability}.${method}`);
+    },
+    async stream() {
+      return stream;
+    },
+    async subscribe() {
+      return "sub";
+    },
+    async unsubscribe() {},
+    async publish() {},
+    log() {},
+  };
+  const bridge = createBridge(channel as never, {});
+  const seen: HostEvent[] = [];
+  bridge.onEvent((event) => seen.push(event));
+  const first = bridge.handle("chat.send", { session_id: "bridge-live", cwd: "", input: "/slow go" });
+  await assert.rejects(
+    bridge.handle("chat.send", { session_id: "bridge-live", cwd: "", input: "second" }),
+    (error: { code?: number }) => error.code === -32602,
+    "a second send while the first is starting should be refused",
+  );
+  gate.resolve?.();
+  const sent = (await first) as { turn_id: string };
+  for (let i = 0; i < 100 && !seen.some((event) => event.event === "turn.start"); i++) await sleep(10);
+  push({ type: "text", text: "a" });
+  for (let i = 0; i < 100 && !seen.some((event) => event.event === "text"); i++) await sleep(10);
+  const late: HostEvent[] = [];
+  const off = bridge.onEvent((event) => late.push(event));
+  assert.deepEqual(late.map((event) => event.event), ["turn.start", "text"], "a late subscriber should replay the live turn");
+  assert.equal(late[0]?.turn_id, sent.turn_id);
+  assert.equal(late[1]?.text, "a");
+  push({ type: "text", text: "b" });
+  push({ type: "done", steps: 1, text: "ab", reason: "completed" });
+  for (let i = 0; i < 100 && !late.some((event) => event.event === "turn.done"); i++) await sleep(10);
+  assert.deepEqual(late.map((event) => event.event), ["turn.start", "text", "text", "turn.done"]);
+  off();
+  const after: HostEvent[] = [];
+  bridge.onEvent((event) => after.push(event));
+  assert.deepEqual(after, [], "a finished turn should not be replayed");
+  bridge.close();
 });
 
 await check("settings", async () => {
@@ -631,9 +703,12 @@ await check("cancelling a turn keeps the transcript", async () => {
   await sleep(80);
   const partial = textOf(id);
   assert.ok(partial.length > 0, "the turn should stream before it is cancelled");
+  const savedAt = events.length;
   await call("chat.cancel", { turn_id: id });
   await waitFor((event) => event.event === "turn.cancelled" && event.turn_id === id);
-  await waitFor((event) => event.event === "session.saved" && event.session_id === "smoke-cancel");
+  for (let i = 0; i < 200 && !events.slice(savedAt).some((event) => event.event === "session.saved" && event.session_id === "smoke-cancel"); i++) {
+    await sleep(10);
+  }
   const loaded = await call("sessions.load", { id: "smoke-cancel", cwd: project });
   const rows = loaded.messages.filter((message: { source?: unknown }) => !isCatalog(message));
   assert.equal(rows[0]?.role, "user", "the cancelled turn should keep the user message");

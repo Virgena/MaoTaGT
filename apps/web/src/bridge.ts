@@ -112,10 +112,22 @@ export async function expandUserSkills(channel: Channel, input: string, cwd: str
 
 export function createBridge(channel: Channel, capabilities: Record<string, unknown>): Bridge {
   const turns = new Map<string, Turn>();
+  const live = new Map<string, HostEvent[]>();
   const listeners = new Set<(event: HostEvent) => void>();
   let subscription: string | null = null;
 
   const emit = (event: HostEvent): void => {
+    const turnId = event.turn_id;
+    if (turnId !== undefined && turnId !== "") {
+      if (event.event === "turn.start") {
+        live.set(turnId, [event]);
+      } else if (event.event === "turn.done" || event.event === "turn.cancelled" || event.event === "turn.error") {
+        live.delete(turnId);
+      } else {
+        const history = live.get(turnId);
+        if (history !== undefined) history.push(event);
+      }
+    }
     for (const listener of listeners) listener(event);
   };
 
@@ -335,10 +347,16 @@ export function createBridge(channel: Channel, capabilities: Record<string, unkn
     }
 
     const cwd = typeof params.cwd === "string" ? params.cwd : "";
-    const input = await expandUserSkills(channel, requested, cwd);
     const turn_id = randomUUID();
     const turn: Turn = { session_id, abort: new AbortController(), stream: null, cancelled: false };
     turns.set(turn_id, turn);
+    let input: string;
+    try {
+      input = await expandUserSkills(channel, requested, cwd);
+    } catch (error) {
+      turns.delete(turn_id);
+      throw error;
+    }
     emit({ event: "turn.start", turn_id, session_id });
     void run(turn_id, turn, {
       session_id,
@@ -678,6 +696,9 @@ export function createBridge(channel: Channel, capabilities: Record<string, unkn
 
     onEvent(listener: (event: HostEvent) => void): () => void {
       listeners.add(listener);
+      for (const history of live.values()) {
+        for (const event of history.slice()) listener(event);
+      }
       return () => {
         listeners.delete(listener);
       };

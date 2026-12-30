@@ -382,6 +382,9 @@ importers:
       '@maota/tools':
         specifier: workspace:*
         version: link:../../agent/tools
+      '@maota/web-search':
+        specifier: workspace:*
+        version: link:../../web/web-search
       '@maota/workspace':
         specifier: workspace:*
         version: link:../../workspace/workspace
@@ -634,7 +637,7 @@ importers:
         specifier: workspace:*
         version: link:../../plugin-kit
 
-  packages/web-search/web-search:
+  packages/web/web-search:
     dependencies:
       '@maota/plugin-kit':
         specifier: workspace:*

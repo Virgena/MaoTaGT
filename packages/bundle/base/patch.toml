@@ -31,4 +31,5 @@ insert = [
   { id = "schedule", name = "@maota/schedule" },
   { id = "tool-cron", name = "@maota/tool-cron" },
   { id = "hmr", name = "@maota/hmr", disabled = true },
+  { id = "maota-web-search", name = "@maota/web-search", disabled = true },
 ]

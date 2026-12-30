@@ -5,16 +5,24 @@
 /// the changed plugin in place.
 
 import {
+  cpSync,
   existsSync,
+  mkdirSync,
+  mkdtempSync,
   readFileSync,
   readdirSync,
   renameSync,
+  rmSync,
+  statSync,
   writeFileSync,
+  type Dirent,
 } from "node:fs";
-import { basename, dirname, join } from "node:path";
+import { tmpdir } from "node:os";
+import { basename, dirname, join, resolve } from "node:path";
 
 import {
   bundlesOfProfile,
+  ensureProfile,
   entryOf,
   layerConfig,
   maotaHome,
@@ -25,7 +33,9 @@ import {
 } from "@maota/app-boot";
 import { parse } from "smol-toml";
 
+import { extractArchive } from "./archive.ts";
 import type { PluginConfigFieldView, PluginInfoView } from "./protocol.ts";
+import { createZip, type ZipEntry } from "./zip.ts";
 
 interface ProfileLocation {
   dir: string;
@@ -517,4 +527,305 @@ export async function savePluginEnabled(id: string, enabled: boolean): Promise<{
   writeFileSync(temp, text, "utf8");
   renameSync(temp, local);
   return { id, enabled };
+}
+
+interface ProfileManifest {
+  dependencies?: Record<string, string>;
+  maota?: { profile?: { bundles?: string[] } };
+  [key: string]: unknown;
+}
+
+function readProfileManifest(dir: string): ProfileManifest {
+  const file = join(dir, "package.json");
+  if (!existsSync(file)) return {};
+  try {
+    const parsed = JSON.parse(readFileSync(file, "utf8")) as unknown;
+    return isRecord(parsed) ? (parsed as ProfileManifest) : {};
+  } catch {
+    return {};
+  }
+}
+
+function writeProfileManifest(dir: string, manifest: ProfileManifest): void {
+  writeFileSync(join(dir, "package.json"), `${JSON.stringify(manifest, undefined, 2)}\n`, "utf8");
+}
+
+function normalizeNetworkSource(raw: string): string {
+  const source = raw.trim();
+  if (source === "") throw new Error("enter a GitHub repository URL or an archive URL");
+  const github =
+    /^https?:\/\/github\.com\/([A-Za-z0-9_.-]+)\/([A-Za-z0-9_.-]+?)(?:\.git)?(?:\/(?:tree|blob)\/([^/\s]+)(?:\/.*)?)?\/?$/i.exec(
+      source,
+    );
+  if (github !== null) {
+    if (/\/tree\/[^/]+\/.+/.test(source) || /\/blob\/.+/.test(source)) {
+      throw new Error("point to the repository root, not a subdirectory");
+    }
+    const owner = github[1] ?? "";
+    const repo = github[2] ?? "";
+    const ref = github[3];
+    return `https://github.com/${owner}/${repo}/archive/${ref === undefined || ref === "" ? "HEAD" : encodeURIComponent(ref)}.zip`;
+  }
+  const short = /^github:([A-Za-z0-9_.-]+)\/([A-Za-z0-9_.-]+?)(?:#(.+))?$/i.exec(source);
+  if (short !== null) {
+    const owner = short[1] ?? "";
+    const repo = short[2] ?? "";
+    const ref = short[3];
+    return `https://github.com/${owner}/${repo}/archive/${ref === undefined || ref === "" ? "HEAD" : encodeURIComponent(ref)}.zip`;
+  }
+  let parsed: URL;
+  try {
+    parsed = new URL(source);
+  } catch {
+    throw new Error("enter a GitHub repository URL or an archive URL");
+  }
+  if (parsed.protocol !== "https:" && parsed.protocol !== "http:") {
+    throw new Error("only http and https addresses can be imported");
+  }
+  return parsed.toString();
+}
+
+async function downloadArchive(url: string): Promise<Buffer> {
+  let response: Response;
+  try {
+    response = await fetch(url, { redirect: "follow", headers: { "user-agent": "MaoTa" } });
+  } catch (error) {
+    throw new Error(`could not reach ${url}: ${error instanceof Error ? error.message : String(error)}`);
+  }
+  if (!response.ok) throw new Error(`download failed with HTTP ${String(response.status)}`);
+  const length = Number(response.headers.get("content-length") ?? "0");
+  if (Number.isFinite(length) && length > 64 * 1024 * 1024) {
+    throw new Error("the archive is larger than 64 MB");
+  }
+  const data = Buffer.from(await response.arrayBuffer());
+  if (data.length > 64 * 1024 * 1024) throw new Error("the archive is larger than 64 MB");
+  return data;
+}
+
+function readBundleDir(dir: string): { dir: string; name: string; patch: string } {
+  const manifestPath = join(dir, "package.json");
+  if (!existsSync(manifestPath)) throw new Error(`${dir} has no package.json`);
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(readFileSync(manifestPath, "utf8")) as unknown;
+  } catch (error) {
+    throw new Error(`${dir}: cannot read package.json: ${error instanceof Error ? error.message : String(error)}`);
+  }
+  if (!isRecord(parsed)) throw new Error(`${dir}: package.json is not an object`);
+  const name = typeof parsed["name"] === "string" ? parsed["name"].trim() : "";
+  if (name === "") throw new Error(`${dir}: package.json needs a name`);
+  const maota = isRecord(parsed["maota"]) ? parsed["maota"] : {};
+  const bundle = isRecord(maota["bundle"]) ? maota["bundle"] : {};
+  const patch = typeof bundle["patch"] === "string" ? bundle["patch"] : "";
+  if (patch === "") {
+    throw new Error(`${dir}: package.json declares no maota.bundle.patch, so it is not a plugin bundle`);
+  }
+  return { dir, name, patch };
+}
+
+function findBundleRoot(dir: string, depth = 0): string | null {
+  try {
+    readBundleDir(dir);
+    return dir;
+  } catch {
+    // keep looking below
+  }
+  if (depth >= 4) return null;
+  let entries: Dirent[];
+  try {
+    entries = readdirSync(dir, { withFileTypes: true });
+  } catch {
+    return null;
+  }
+  const children = entries
+    .filter((entry) => entry.isDirectory() && entry.name !== "node_modules" && entry.name !== ".git")
+    .sort((left, right) => left.name.localeCompare(right.name));
+  for (const child of children) {
+    const found = findBundleRoot(join(dir, child.name), depth + 1);
+    if (found !== null) return found;
+  }
+  return null;
+}
+
+function extractToTemp(buffer: Buffer): { temp: string; root: string } {
+  const temp = mkdtempSync(join(tmpdir(), "maota-plugin-"));
+  try {
+    extractArchive(buffer, temp);
+    const root = findBundleRoot(temp);
+    if (root === null) {
+      throw new Error("the archive does not contain a plugin bundle (a directory with package.json maota.bundle.patch)");
+    }
+    return { temp, root };
+  } catch (error) {
+    rmSync(temp, { recursive: true, force: true });
+    throw error;
+  }
+}
+
+function installedDirOf(profileDir: string, name: string): string {
+  if (name.includes("..") || name.startsWith("/") || name.startsWith("\\") || /^[A-Za-z]:/.test(name)) {
+    throw new Error(`${JSON.stringify(name)} is not a valid bundle package name`);
+  }
+  return join(profileDir, "node_modules", ...name.split("/"));
+}
+
+async function installDirectoryBundle(loc: ProfileLocation, source: string): Promise<string> {
+  const bundle = readBundleDir(source);
+  await ensureProfile(resolve(loc.dir, "..", ".."), loc.name, loc.installAnchor);
+  const target = installedDirOf(loc.dir, bundle.name);
+  if (resolve(bundle.dir).toLowerCase() !== resolve(target).toLowerCase()) {
+    rmSync(target, { recursive: true, force: true });
+    mkdirSync(dirname(target), { recursive: true });
+    cpSync(bundle.dir, target, {
+      recursive: true,
+      filter: (path) => {
+        const name = basename(path);
+        return name !== "node_modules" && name !== ".git";
+      },
+    });
+  }
+  const manifest = readProfileManifest(loc.dir);
+  const dependencies = { ...(manifest.dependencies ?? {}), [bundle.name]: `file:./node_modules/${bundle.name}` };
+  const bundles = manifest.maota?.profile?.bundles ?? [];
+  const nextBundles = bundles.includes(bundle.name) ? bundles : [...bundles, bundle.name];
+  writeProfileManifest(loc.dir, {
+    ...manifest,
+    dependencies,
+    maota: { ...manifest.maota, profile: { ...manifest.maota?.profile, bundles: nextBundles } },
+  });
+  await ensureProfile(resolve(loc.dir, "..", ".."), loc.name, loc.installAnchor);
+  return bundle.name;
+}
+
+/// Installs a bundle downloaded from a GitHub repository or an archive URL.
+export async function importPlugin(source: string): Promise<{ ok: true; source: string }> {
+  const loc = locateProfile();
+  if (loc === null) throw new Error("the running profile could not be located");
+  const url = normalizeNetworkSource(source);
+  const buffer = await downloadArchive(url);
+  const { temp, root } = extractToTemp(buffer);
+  try {
+    await installDirectoryBundle(loc, root);
+  } finally {
+    rmSync(temp, { recursive: true, force: true });
+  }
+  return { ok: true, source: url };
+}
+
+/// Installs a bundle from a local folder, or a local zip/tar.gz archive, or an
+/// archive uploaded through the page.
+export async function importLocalPlugin(input: {
+  path?: string;
+  filename?: string;
+  data?: string;
+}): Promise<{ ok: true; source: string }> {
+  const loc = locateProfile();
+  if (loc === null) throw new Error("the running profile could not be located");
+  const encoded = typeof input.data === "string" ? input.data.trim() : "";
+  if (encoded !== "") {
+    const buffer = Buffer.from(encoded, "base64");
+    if (buffer.length === 0) throw new Error("the uploaded archive is empty");
+    if (buffer.length > 64 * 1024 * 1024) throw new Error("the archive is larger than 64 MB");
+    const { temp, root } = extractToTemp(buffer);
+    try {
+      await installDirectoryBundle(loc, root);
+    } finally {
+      rmSync(temp, { recursive: true, force: true });
+    }
+    return { ok: true, source: typeof input.filename === "string" ? input.filename : "upload" };
+  }
+  const rawPath = typeof input.path === "string" ? input.path.trim() : "";
+  if (rawPath === "") throw new Error("choose a local plugin folder or archive");
+  const path = resolve(rawPath);
+  if (!existsSync(path)) throw new Error(`${rawPath} does not exist`);
+  if (statSync(path).isDirectory()) {
+    await installDirectoryBundle(loc, path);
+    return { ok: true, source: path };
+  }
+  const buffer = readFileSync(path);
+  if (buffer.length > 64 * 1024 * 1024) throw new Error("the archive is larger than 64 MB");
+  const { temp, root } = extractToTemp(buffer);
+  try {
+    await installDirectoryBundle(loc, root);
+  } finally {
+    rmSync(temp, { recursive: true, force: true });
+  }
+  return { ok: true, source: path };
+}
+
+function collectZipEntries(root: string, prefix = ""): ZipEntry[] {
+  const entries: ZipEntry[] = [];
+  const walk = (dir: string, relative: string): void => {
+    for (const entry of readdirSync(dir, { withFileTypes: true })) {
+      if (entry.name === "node_modules" || entry.name === ".git") continue;
+      const path = join(dir, entry.name);
+      const name = relative === "" ? entry.name : `${relative}/${entry.name}`;
+      if (entry.isDirectory()) {
+        walk(path, name);
+      } else if (entry.isFile()) {
+        entries.push({ name: prefix === "" ? name : `${prefix}/${name}`, data: readFileSync(path) });
+      }
+    }
+  };
+  walk(root, "");
+  return entries;
+}
+
+function bundleZipName(value: string): string {
+  return value.replace(/^@/, "").replace(/[^A-Za-z0-9._-]+/g, "-").replace(/^-+|-+$/g, "");
+}
+
+/// Packs a non-built-in plugin's bundle, or a standalone bundle around a shipped
+/// plugin, so it can be moved to another profile and installed there.
+export async function exportPlugin(id: string): Promise<{ filename: string; data: string }> {
+  const loc = locateProfile();
+  if (loc === null) throw new Error("the running profile could not be located");
+  const rows = await resolvedRows(loc);
+  const row = rows.find((candidate) => candidate.id === id);
+  if (row === undefined) throw new Error(`unknown plugin: ${id}`);
+  let entries: ZipEntry[];
+  let filename: string;
+  if (!SHIPPED_BUNDLES.includes(row.bundle)) {
+    const bundleDir = join(loc.dir, "node_modules", ...row.bundle.split("/"));
+    if (!existsSync(bundleDir)) throw new Error(`the bundle ${row.bundle} is not installed in this profile`);
+    const manifest = manifestOf(bundleDir);
+    entries = collectZipEntries(bundleDir);
+    filename = `${bundleZipName(row.bundle)}-${manifest.version === "" ? "0.0.0" : manifest.version}.zip`;
+  } else {
+    const pluginDir = packageDirOf(row.name, row.root);
+    if (pluginDir === null) throw new Error(`the package ${row.name} could not be found`);
+    const manifest = manifestOf(pluginDir);
+    const raw = JSON.parse(readFileSync(join(pluginDir, "package.json"), "utf8")) as Record<string, unknown>;
+    const rawDeps = isRecord(raw["dependencies"]) ? { ...raw["dependencies"] } : {};
+    const remaining = Object.fromEntries(
+      Object.entries(rawDeps).filter(([key]) => key !== "@maota/plugin-kit"),
+    );
+    const pluginPackage: Record<string, unknown> = { ...raw };
+    if (Object.keys(remaining).length === 0) delete pluginPackage["dependencies"];
+    else pluginPackage["dependencies"] = remaining;
+    pluginPackage["peerDependencies"] = { ...(isRecord(raw["peerDependencies"]) ? raw["peerDependencies"] : {}), "@maota/plugin-kit": "^0.1.0" };
+    delete pluginPackage["publishConfig"];
+    entries = [
+      { name: "plugin/package.json", data: Buffer.from(`${JSON.stringify(pluginPackage, null, 2)}\n`, "utf8") },
+      ...collectZipEntries(pluginDir, "plugin").filter((entry) => entry.name !== "plugin/package.json"),
+    ];
+    const bundleName = `${row.id}-bundle`;
+    const bundleManifest = {
+      name: bundleName,
+      version: manifest.version === "" ? "0.1.0" : manifest.version,
+      private: true,
+      type: "module",
+      maota: { bundle: { patch: "patch.toml", protocol: 3 } },
+      dependencies: { [row.name]: "link:./plugin" },
+      peerDependencies: { "@maota/plugin-kit": "^0.1.0" },
+    };
+    const patch = `[[patch]]\ninsert = [\n  { id = ${JSON.stringify(row.id)}, name = ${JSON.stringify(row.name)} },\n]\n`;
+    entries.unshift(
+      { name: "package.json", data: Buffer.from(`${JSON.stringify(bundleManifest, null, 2)}\n`, "utf8") },
+      { name: "patch.toml", data: Buffer.from(patch, "utf8") },
+    );
+    filename = `${bundleZipName(bundleName)}-${manifest.version === "" ? "0.1.0" : manifest.version}.zip`;
+  }
+  const archive = createZip(entries);
+  return { filename, data: archive.toString("base64") };
 }

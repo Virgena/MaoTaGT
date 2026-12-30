@@ -25,6 +25,9 @@ interface CatalogEntry {
   category: PluginCategory;
   nameKey: MessageKey;
   descriptionKey: MessageKey;
+  /// Whether the plugin belongs in the Important components folder. Official
+  /// plugins are listed there unless they are optional add-ons.
+  important?: boolean;
 }
 
 const CATALOG: Record<string, CatalogEntry> = {
@@ -142,6 +145,7 @@ const CATALOG: Record<string, CatalogEntry> = {
     category: "skills",
     nameKey: "pluginCatalogMaotaWebSearchName",
     descriptionKey: "pluginCatalogMaotaWebSearchDescription",
+    important: false,
   },
   "web": {
     category: "skills",
@@ -230,6 +234,10 @@ export function pluginCopy(id: string, lang: string): PluginCopy | null {
 
 export function pluginCategory(id: string): PluginCategory {
   return CATALOG[id]?.category ?? "extensions";
+}
+
+export function isImportantPlugin(id: string): boolean {
+  return CATALOG[id]?.important !== false;
 }
 
 /// A plugin counts as configurable when this build has a schema for it or the

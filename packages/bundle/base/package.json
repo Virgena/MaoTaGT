@@ -49,7 +49,8 @@
     "@maota/agent-runner": "workspace:*",
     "@maota/schedule": "workspace:*",
     "@maota/tool-cron": "workspace:*",
-    "@maota/hmr": "workspace:*"
+    "@maota/hmr": "workspace:*",
+    "@maota/web-search": "workspace:*"
   },
   "peerDependencies": {
     "@maota/plugin-kit": "^0.1.0"
