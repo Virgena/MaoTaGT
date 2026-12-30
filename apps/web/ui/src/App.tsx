@@ -50,6 +50,8 @@ export function App() {
   const [palette, setPalette] = useState(false);
   const [thinking, setThinking] = useState<string>("off");
   const [modelRoute, setModelRoute] = useState<ModelRoute | null>(null);
+  const [permission, setPermission] = useState<string>("ask");
+  const [execution, setExecution] = useState<string>("interactive");
   const [approvals, setApprovals] = useState<Approval[]>([]);
   const [lives, setLives] = useState<Record<string, LiveTurn>>({});
   const [alerts, setAlerts] = useState<Record<string, SessionAlert>>({});
@@ -61,6 +63,8 @@ export function App() {
   const drafts = useRef(new Set<string>());
   const thinkingVersion = useRef(0);
   const pendingThinking = useRef(new Map<string, string>());
+  const executionVersion = useRef(0);
+  const pendingExecution = useRef(new Map<string, string>());
   const workspaceRef = useRef(workspace);
   const livesRef = useRef(lives);
   useEffect(() => {
@@ -123,6 +127,7 @@ export function App() {
   const openSession = useCallback(async (id: string, cwd: string): Promise<void> => {
     const seq = ++loadSeq.current;
     const thinkingAtLoad = thinkingVersion.current;
+    const executionAtLoad = executionVersion.current;
     try {
       const file = await call<SessionFile>("sessions.load", { id, cwd });
       if (seq !== loadSeq.current) return;
@@ -135,6 +140,9 @@ export function App() {
       const pending = pendingThinking.current.get(id);
       if (pending !== undefined) setThinking(pending);
       else if (thinkingVersion.current === thinkingAtLoad) setThinking(file.thinking ?? "off");
+      const pendingExec = pendingExecution.current.get(id);
+      if (pendingExec !== undefined) setExecution(pendingExec);
+      else if (executionVersion.current === executionAtLoad) setExecution(file.execution ?? "interactive");
       setMessages(file.timeline ?? file.messages ?? []);
       void loadContext(id, cwd);
     } catch (error) {
@@ -202,6 +210,13 @@ export function App() {
       setApprovals([]);
     }
   }, []);
+  const loadPermission = useCallback(async (sessionId: string, cwd: string): Promise<void> => {
+    try {
+      const reply = await call<{ mode?: string }>("permission.get", { session_id: sessionId, cwd });
+      if (typeof reply.mode === "string" && activeRef.current?.id === sessionId) setPermission(reply.mode);
+    } catch {
+    }
+  }, []);
   const changeThinking = useCallback((level: string): void => {
     thinkingVersion.current += 1;
     setThinking(level);
@@ -223,6 +238,48 @@ export function App() {
       void openSession(current.id, current.cwd);
     });
   }, [openSession]);
+  const changeExecution = useCallback((mode: string): void => {
+    executionVersion.current += 1;
+    setExecution(mode);
+    const current = activeRef.current;
+    if (current === null || drafts.current.has(current.id)) return;
+    pendingExecution.current.set(current.id, mode);
+    void call<SessionFile>(
+      "sessions.set_execution",
+      { id: current.id, cwd: current.cwd, execution: mode },
+    ).then((file) => {
+      if (pendingExecution.current.get(current.id) !== mode) return;
+      pendingExecution.current.delete(current.id);
+      if (activeRef.current?.id === current.id) setExecution(file.execution ?? mode);
+    }).catch((error: unknown) => {
+      if (pendingExecution.current.get(current.id) !== mode) return;
+      pendingExecution.current.delete(current.id);
+      if (activeRef.current?.id !== current.id) return;
+      setFailure({ session: current.id, text: describe(error) });
+      void openSession(current.id, current.cwd);
+    });
+  }, [openSession]);
+  const changeModelRoute = useCallback((next: ModelRoute | null): void => {
+    setModelRoute(next);
+    const fallback = reasoningFallback(info, next, thinking);
+    if (fallback !== null) changeThinking(fallback);
+  }, [changeThinking, info, thinking]);
+  const changePermission = useCallback((mode: string): void => {
+    setPermission(mode);
+    const current = activeRef.current;
+    if (current === null || drafts.current.has(current.id)) return;
+    void call<{ mode?: string }>("permission.set", {
+      session_id: current.id,
+      cwd: current.cwd,
+      mode,
+    }).then((reply) => {
+      if (activeRef.current?.id === current.id && typeof reply.mode === "string") setPermission(reply.mode);
+    }).catch((error: unknown) => {
+      if (activeRef.current?.id !== current.id) return;
+      setFailure({ session: current.id, text: describe(error) });
+      void loadPermission(current.id, current.cwd);
+    });
+  }, [loadPermission]);
   const handleSessionSaved = useCallback((sessionId: string, cwd: string): void => {
     const current = activeRef.current;
     if (current === null || current.id !== sessionId) return;
@@ -296,8 +353,9 @@ export function App() {
     }
     void openSessionRef.current(active.id, active.cwd);
     void loadSpawned(active.id, active.cwd);
+    void loadPermission(active.id, active.cwd);
     void rebuildApprovals(active.id);
-  }, [active, clearSessionView, loadSpawned, rebuildApprovals]);
+  }, [active, clearSessionView, loadPermission, loadSpawned, rebuildApprovals]);
   const send = useCallback(
     async (text: string, at: { id: string; cwd: string }): Promise<void> => {
       if (text.trim() === "") return;
@@ -309,6 +367,8 @@ export function App() {
           cwd: at.cwd,
           input: text,
           thinking,
+          execution,
+          permission,
           ...(modelRoute === null ? {} : { route: modelRoute }),
           ...(settings.max_steps === null ? {} : { max_steps: settings.max_steps }),
         });
@@ -319,7 +379,7 @@ export function App() {
         setFailure({ session: at.id, text: describe(error) });
       }
     },
-    [modelRoute, settings.max_steps, thinking, turns],
+    [execution, modelRoute, permission, settings.max_steps, thinking, turns],
   );
 
   const continueTurn = useCallback(
@@ -333,6 +393,8 @@ export function App() {
           session_id: current.id,
           cwd: current.cwd,
           thinking,
+          execution,
+          permission,
           ...(modelRoute === null ? {} : { route: modelRoute }),
           ...(settings.max_steps === null ? {} : { max_steps: settings.max_steps }),
         });
@@ -343,7 +405,7 @@ export function App() {
         setContinuing(null);
       }
     },
-    [modelRoute, settings.max_steps, thinking, turns],
+    [execution, modelRoute, permission, settings.max_steps, thinking, turns],
   );
 
   const submit = useCallback(
@@ -593,6 +655,10 @@ export function App() {
         failure={failure}
         approvals={approvals}
         context={context}
+        thinking={thinking}
+        modelRoute={modelRoute}
+        permission={permission}
+        execution={execution}
         onCompact={() => void compactNow()}
         spawned={spawned}
         trace={trace}
@@ -606,7 +672,16 @@ export function App() {
         onPinMany={(ids, value) => void updateTaskFlags("workspace.set_pin", ids, "pinned", value)}
         onArchiveMany={(ids, value) => void updateTaskFlags("workspace.set_archive", ids, "archived", value)}
         onRetry={() => void loadInfo()}
+        onOpenModels={() => {
+          setPalette(false);
+          setSettingsSection("models");
+          setSettingsOpen(true);
+        }}
         onOpenWorktree={openWorktree}
+        onThinking={changeThinking}
+        onModelRoute={changeModelRoute}
+        onPermission={changePermission}
+        onExecution={changeExecution}
         onAnswer={(id, decision) => void answer(id, decision)}
         onSend={submit}
         onCancel={() => void cancel()}

@@ -139,6 +139,15 @@ export function thinkingOf(value: unknown): ThinkingLevel | null {
     : null;
 }
 
+export const EXECUTION_MODES = ["interactive", "step", "plan", "autopilot"] as const;
+export type ExecutionMode = (typeof EXECUTION_MODES)[number];
+
+export function executionOf(value: unknown): ExecutionMode | null {
+  return typeof value === "string" && (EXECUTION_MODES as readonly string[]).includes(value)
+    ? value as ExecutionMode
+    : null;
+}
+
 export interface SessionFile {
   schema_version: number;
   id: string;
@@ -153,6 +162,7 @@ export interface SessionFile {
   parent: SessionParent | null;
   model_route: SessionModelRoute | null;
   thinking: ThinkingLevel;
+  execution: ExecutionMode;
   dangling: boolean;
 }
 
@@ -321,6 +331,7 @@ export function inspect(path: string): Read {
         parent: parentOf((parsed as { parent?: unknown }).parent),
         model_route: modelRouteOf((parsed as { model_route?: unknown }).model_route),
         thinking: thinkingOf((parsed as { thinking?: unknown }).thinking) ?? "off",
+        execution: executionOf((parsed as { execution?: unknown }).execution) ?? "interactive",
         dangling: false,
       },
     };

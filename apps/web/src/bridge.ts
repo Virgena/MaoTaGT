@@ -364,6 +364,10 @@ export function createBridge(channel: Channel, capabilities: Record<string, unkn
       input,
       thinking: typeof params.thinking === "string" && params.thinking !== "" ? params.thinking : "off",
       ...(params.route !== null && typeof params.route === "object" && !Array.isArray(params.route) ? { route: params.route } : {}),
+      ...(typeof params.execution === "string" && params.execution !== "" ? { execution: params.execution } : {}),
+      ...(params.permission === "ask" || params.permission === "auto" || params.permission === "full"
+        ? { permission: params.permission }
+        : {}),
       ...(typeof params.max_steps === "number" && Number.isInteger(params.max_steps) && params.max_steps > 0
         ? { max_steps: params.max_steps }
         : {}),
@@ -394,6 +398,10 @@ export function createBridge(channel: Channel, capabilities: Record<string, unkn
       continue: true,
       thinking: typeof params.thinking === "string" && params.thinking !== "" ? params.thinking : "off",
       ...(params.route !== null && typeof params.route === "object" && !Array.isArray(params.route) ? { route: params.route } : {}),
+      ...(typeof params.execution === "string" && params.execution !== "" ? { execution: params.execution } : {}),
+      ...(params.permission === "ask" || params.permission === "auto" || params.permission === "full"
+        ? { permission: params.permission }
+        : {}),
       ...(typeof params.max_steps === "number" && Number.isInteger(params.max_steps) && params.max_steps > 0
         ? { max_steps: params.max_steps }
         : {}),
@@ -474,6 +482,12 @@ export function createBridge(channel: Channel, capabilities: Record<string, unkn
             id: params.id,
             cwd: cwdOf(params),
             thinking: params.thinking,
+          });
+        case "sessions.set_execution":
+          return await channel.call("session", "set_execution", {
+            id: params.id,
+            cwd: cwdOf(params),
+            execution: params.execution,
           });
         case "settings.get":
           return await channel.call("settings", "get", {});
@@ -607,6 +621,8 @@ export function createBridge(channel: Channel, capabilities: Record<string, unkn
             cron: params.cron,
             timezone: params.timezone,
             permission: params.permission,
+            ...(params.route === undefined ? {} : { route: params.route }),
+            ...(params.execution === undefined ? {} : { execution: params.execution }),
             source_session_id: sessionOf(params),
             source_cwd: cwdOf(params),
           });

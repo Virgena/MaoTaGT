@@ -14,7 +14,7 @@ import { readRuns, writeRun } from "./history.ts";
 import { cleanText } from "./security.ts";
 import { loadSchedules, saveSchedules } from "./store.ts";
 import { runSelfCheck } from "./selfcheck.ts";
-import type { PermissionMode, ScheduleMode, ScheduleRecord } from "./types.ts";
+import type { ExecutionMode, PermissionMode, ScheduleMode, ScheduleRecord, ScheduleRoute } from "./types.ts";
 
 const DEFAULTS = { max_parallel_runs: 2 };
 let settings = { ...DEFAULTS };
@@ -46,6 +46,24 @@ function readPermission(value: unknown): PermissionMode {
   if (value === undefined) return "ask";
   if (value === "ask" || value === "auto" || value === "full") return value;
   throw new CallError(-32602, "permission must be ask, auto, or full");
+}
+
+function readExecution(value: unknown): ExecutionMode {
+  if (value === "interactive" || value === "step" || value === "plan" || value === "autopilot") return value;
+  throw new CallError(-32602, "execution must be interactive, step, plan, or autopilot");
+}
+
+function readRoute(value: unknown): ScheduleRoute {
+  if (value === null || typeof value !== "object" || Array.isArray(value)) {
+    throw new CallError(-32602, "route must be an object with provider and model");
+  }
+  const raw = value as { provider?: unknown; model?: unknown; reasoning?: unknown };
+  if (typeof raw.provider !== "string" || raw.provider.trim() === "" || typeof raw.model !== "string" || raw.model.trim() === "") {
+    throw new CallError(-32602, "route requires non-empty provider and model");
+  }
+  const route: ScheduleRoute = { provider: raw.provider.trim(), model: raw.model.trim() };
+  if (typeof raw.reasoning === "string" && raw.reasoning.trim() !== "") route.reasoning = raw.reasoning.trim();
+  return route;
 }
 
 function optionalPositive(value: unknown, field: string): number | undefined {
@@ -84,6 +102,14 @@ function applyCommon(record: ScheduleRecord, params: Record<string, unknown>, pa
     const thinking = cleanText(params.thinking, "thinking", 32);
     if (thinking === undefined) delete next.thinking;
     else next.thinking = thinking;
+  }
+  if (params.execution !== undefined || !partial) {
+    if (params.execution === undefined || params.execution === null || params.execution === "") delete next.execution;
+    else next.execution = readExecution(params.execution);
+  }
+  if (params.route !== undefined || !partial) {
+    if (params.route === undefined || params.route === null) delete next.route;
+    else next.route = readRoute(params.route);
   }
   if (params.max_steps !== undefined || !partial) {
     const maxSteps = optionalPositive(params.max_steps, "max_steps");

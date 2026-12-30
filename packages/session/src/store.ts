@@ -24,9 +24,11 @@ import {
 import {
   SCHEMA_VERSION,
   THINKING_LEVELS,
+  EXECUTION_MODES,
   assertId,
   assertParent,
   encodeDir,
+  executionOf,
   pathOf,
   modelRouteOf,
   projectMessages,
@@ -48,6 +50,7 @@ export {
   DEFAULT_DIRNAME,
   DEFAULT_MAX_EVENTS,
   THINKING_LEVELS,
+  EXECUTION_MODES,
   messageSource,
   projectMessages,
   setWarner,
@@ -67,8 +70,10 @@ export type {
   SessionSummary,
   Limits,
   ThinkingLevel,
+  ExecutionMode,
   Warner,
   thinkingOf,
+  executionOf,
 } from "./document.ts";
 export type {
   CompactSource,
@@ -109,6 +114,7 @@ export function load(
       parent: null,
       model_route: null,
       thinking: "off",
+      execution: "interactive",
       dangling: false,
     };
   }
@@ -182,6 +188,7 @@ export interface SaveInput {
   parent?: unknown;
   model_route?: unknown;
   thinking?: unknown;
+  execution?: unknown;
 }
 
 /// A document keeps the events that built its plan, which without a ceiling
@@ -242,6 +249,10 @@ export function save(root: string, input: SaveInput, limits: Limits, now = new D
     if (input.thinking !== undefined && requestedThinking === null) {
       throw new CallError(-32602, `thinking must be one of ${THINKING_LEVELS.join(", ")}`);
     }
+    const requestedExecution = input.execution === undefined ? undefined : executionOf(input.execution);
+    if (input.execution !== undefined && requestedExecution === null) {
+      throw new CallError(-32602, `execution must be one of ${EXECUTION_MODES.join(", ")}`);
+    }
     const compactions = input.compactions === undefined
       ? (found?.compactions ?? [])
       : (compactionsOf(input.compactions, true) ?? []);
@@ -258,6 +269,7 @@ export function save(root: string, input: SaveInput, limits: Limits, now = new D
       parent: assertParent(input.parent) ?? found?.parent ?? null,
       model_route: modelRouteOf(input.model_route) ?? found?.model_route ?? null,
       thinking: requestedThinking ?? found?.thinking ?? "off",
+      execution: requestedExecution ?? found?.execution ?? "interactive",
       dangling: messages.at(-1)?.role === "user",
     };
 
@@ -469,6 +481,7 @@ export function commitCompaction(
       parent: assertParent(input.parent) ?? found?.parent ?? null,
       model_route: found?.model_route ?? null,
       thinking: found?.thinking ?? "off",
+      execution: found?.execution ?? "interactive",
       dangling: messages.at(-1)?.role === "user",
     };
     return writeDocument(path, join(root, encodeDir(workdir)), id, file, limits);
@@ -502,6 +515,21 @@ export function setThinking(
   const found = load(root, input.id, input.cwd, limits, now);
   if (found.thinking === thinking) return found;
   return write(root, input.id, input.cwd, { ...found, updated_at: now, thinking }, limits);
+}
+
+export function setExecution(
+  root: string,
+  input: { id: unknown; cwd: unknown; execution: unknown },
+  limits: Limits,
+  now = new Date().toISOString(),
+): SessionFile {
+  const execution = executionOf(input.execution);
+  if (execution === null) {
+    throw new CallError(-32602, `execution must be one of ${EXECUTION_MODES.join(", ")}`);
+  }
+  const found = load(root, input.id, input.cwd, limits, now);
+  if (found.execution === execution) return found;
+  return write(root, input.id, input.cwd, { ...found, updated_at: now, execution }, limits);
 }
 
 export function todosOf(

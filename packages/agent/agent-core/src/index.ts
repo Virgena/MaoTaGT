@@ -12,6 +12,8 @@ import { runAgent } from "./run.ts";
 import { compactSession, contextOf } from "./history.ts";
 import { runSelfCheck } from "./selfcheck.ts";
 
+export { EXECUTION_MODES, readExecution } from "./execution.ts";
+export type { ExecutionMode } from "./execution.ts";
 export { LEVELS, isLevel, readLevel, readThinking, resolveLevel } from "./levels.ts";
 export type { Level, LevelSetting } from "./levels.ts";
 export { titleOf } from "./history.ts";

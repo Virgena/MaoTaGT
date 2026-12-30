@@ -1,40 +1,134 @@
-.permission .popover-panel {
-  width: 350px;
+.agent-picker .popover-panel {
+  width: min(336px, calc(100vw - 32px));
+  max-width: min(336px, calc(100vw - 32px));
   padding: 6px;
 }
 
-.permission-group-head {
+.agent-group {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+
+.agent-group + .agent-group {
+  margin-top: var(--mt-space-2);
+}
+
+.agent-group-head {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: var(--mt-space-2);
-  min-height: 28px;
+  width: 100%;
+  min-height: 30px;
   padding: 0 var(--mt-space-2);
+  border: 0;
+  border-radius: var(--mt-radius-sm);
+  background: transparent;
   color: var(--mt-text-muted);
+  font: inherit;
   font-size: var(--mt-fs-xs);
+  text-align: left;
+  cursor: pointer;
+  transition: background var(--mt-dur-fast) var(--mt-ease);
 }
 
-.permission-group-head.is-permissions {
-  margin-top: var(--mt-space-1);
+.agent-group-head:hover {
+  background: var(--ui-hover);
 }
 
-.permission-group-title {
+.agent-group-head:focus-visible {
+  outline: 2px solid var(--mt-primary);
+  outline-offset: -2px;
+}
+
+.agent-group-title {
   display: inline-flex;
   align-items: center;
   gap: var(--mt-space-1);
   color: var(--mt-text);
   font-size: var(--mt-fs-sm);
+  font-weight: 500;
 }
 
-.permission .option {
+.agent-group-title > mao-icon {
+  color: var(--mt-text-muted);
+}
+
+.agent-group-value {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.agent-option {
+  display: flex;
   align-items: center;
-  min-height: 52px;
-  padding: 6px var(--mt-space-2);
-  border: 1px solid transparent;
-  border-radius: var(--mt-radius-sm);
+  gap: var(--mt-space-2);
+  width: 100%;
+  min-height: 38px;
+  padding: 7px var(--mt-space-2);
+  border: 0;
+  border-radius: var(--mt-radius);
+  background: transparent;
+  color: var(--mt-text);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition: background var(--mt-dur-fast) var(--mt-ease);
 }
 
-.permission .option.is-on {
-  border-color: var(--mt-primary);
-  background: var(--mt-surface-2);
+.agent-option:hover {
+  background: var(--ui-hover);
+}
+
+.agent-option.is-on {
+  background: var(--ui-active);
+}
+
+.agent-option:focus-visible {
+  outline: 2px solid var(--mt-primary);
+  outline-offset: -2px;
+}
+
+.agent-option-icon {
+  flex: none;
+  color: var(--mt-text-muted);
+}
+
+.agent-option.is-on .agent-option-icon {
+  color: var(--mt-text);
+}
+
+.agent-option.is-danger .agent-option-icon {
+  color: var(--mt-danger-text);
+}
+
+.agent-option-text {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.agent-option-name {
+  font-size: var(--mt-fs-sm);
+  line-height: var(--mt-lh-tight);
+}
+
+.agent-option.is-danger .agent-option-name {
+  color: var(--mt-danger-text);
+}
+
+.agent-option-note {
+  color: var(--mt-text-muted);
+  font-size: var(--mt-fs-xs);
+  line-height: var(--mt-lh-tight);
+}
+
+.agent-option-check {
+  flex: none;
+  color: var(--mt-text);
 }

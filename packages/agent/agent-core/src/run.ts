@@ -30,6 +30,7 @@ import { compactMessages, fitToolResult, loadHistory, persist, titleOf } from ".
 import { asPostTool, asPreTool, asStop, hooksOn, preToolUse, seam, triggerHook } from "./hooks.ts";
 import { active, depths, readLevel, resolveLevel, settings, type LevelSetting } from "./levels.ts";
 import { approvalMode, assemblePrompt, catalogNote, classifyTool, listTools } from "./prompt.ts";
+import { planTools, readExecution } from "./execution.ts";
 import { readDepth, readNames, readOrigin, readSteps, readSystem, runFork, type SubagentRef } from "./subagent.ts";
 import { injectHostArgs, stripHostArgs, type HostValues } from "./tools.ts";
 import { createRunTrace, relaySubagentEvent } from "./trace.ts";
@@ -70,7 +71,9 @@ export async function runAgent(params: any, ctx: Call): Promise<void> {
   const system = readSystem(params?.system);
   const allow = readNames(params?.tools_allow, "tools_allow");
   const deny = readNames(params?.tools_deny, "tools_deny") ?? [];
-  const maxSteps = readSteps(params?.max_steps, settings.max_steps);
+  const requestedSteps = readSteps(params?.max_steps, settings.max_steps);
+  const execution = readExecution(params?.execution);
+  const maxSteps = execution === "step" ? 1 : requestedSteps;
   const level = readLevel(params?.thinking);
   const identity = origin?.parent_session_id ?? sessionId;
   const base: LevelSetting = sub
@@ -155,13 +158,13 @@ export async function runAgent(params: any, ctx: Call): Promise<void> {
       : loaded.title !== ""
         ? loaded.title
         : titleOf(first?.content);
-  await persist(ctx, sessionId, cwd, history, title, origin, null, level);
+  await persist(ctx, sessionId, cwd, history, title, origin, null, level, execution);
 
   await record("SessionStart", { ...self });
 
   const [available, mode] = await Promise.all([listTools(ctx), approvalMode(ctx, identity, cwd ?? "")]);
   const allowed = (name: string): boolean => (allow === null || allow.includes(name)) && !deny.includes(name);
-  const pool = setting.tools ? [...available] : [];
+  const pool = setting.tools ? (execution === "plan" ? planTools(available) : [...available]) : [];
   const declared = pool.filter((tool) => allowed(tool.name));
 
   /// The tool surface is a live thing: a tool result may narrow it for the rest
@@ -284,10 +287,10 @@ export async function runAgent(params: any, ctx: Call): Promise<void> {
   const note = sub ? null : await catalogNote(ctx, history, cwd, touched);
   if (note !== null) history.push(note);
 
-  await persist(ctx, sessionId, cwd, history, title, origin, runRoute, level);
+  await persist(ctx, sessionId, cwd, history, title, origin, runRoute, level, execution);
 
   const messages: Message[] = [
-    { role: "system", content: await assemblePrompt(ctx, identity, cwd, mode, system) },
+    { role: "system", content: await assemblePrompt(ctx, identity, cwd, mode, system, execution) },
     ...history,
   ];
   const trace = createRunTrace(history.length - 1);
@@ -473,7 +476,7 @@ export async function runAgent(params: any, ctx: Call): Promise<void> {
       });
       flush();
       if (cancelled) keepPartial();
-      await persist(ctx, sessionId, cwd, messages.slice(1), title, origin, runRoute, level, trace.value(ending.steps));
+      await persist(ctx, sessionId, cwd, messages.slice(1), title, origin, runRoute, level, execution, trace.value(ending.steps));
       stream.push({ type: "done", steps: ending.steps, text: cancelled ? "" : detail, reason });
     }
     if (outcome !== null) {
@@ -494,7 +497,7 @@ export async function runAgent(params: any, ctx: Call): Promise<void> {
       const stopping = subagentPayload();
       if (stopping !== null) await record("SubagentStop", stopping);
       flush();
-      await persist(ctx, sessionId, cwd, messages.slice(1), title, origin, runRoute, level, trace.value());
+      await persist(ctx, sessionId, cwd, messages.slice(1), title, origin, runRoute, level, execution, trace.value());
       announceSub("agent.subagent.finished", {
         steps: outcome.steps,
         reason: outcome.reason,
@@ -519,7 +522,7 @@ export async function runAgent(params: any, ctx: Call): Promise<void> {
     // What the last two points said belongs to the turn like everything else,
     // or a hook that only speaks at the end is never heard at all.
     if (messages.length > before) {
-      await persist(ctx, sessionId, cwd, messages.slice(1), title, origin, runRoute, level, trace.value());
+      await persist(ctx, sessionId, cwd, messages.slice(1), title, origin, runRoute, level, execution, trace.value());
     }
     if (!sub) active.delete(sessionId);
     depths.delete(sessionId);

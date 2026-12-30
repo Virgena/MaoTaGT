@@ -112,6 +112,7 @@ export async function assemblePromptParts(
   cwd: string | null,
   approval: string | null,
   persona: string | undefined,
+  execution = "interactive",
 ): Promise<PromptAssembly> {
   const reply = (await ctx.channel.call(
     "system-prompt",
@@ -120,6 +121,7 @@ export async function assemblePromptParts(
       session_id: sessionId,
       cwd: cwd ?? "",
       approval: approval ?? "",
+      execution,
       ...(persona === undefined ? {} : { persona }),
     },
     { signal: ctx.signal },
@@ -143,6 +145,7 @@ export async function assemblePrompt(
   cwd: string | null,
   approval: string | null,
   persona: string | undefined,
+  execution = "interactive",
 ): Promise<string> {
-  return (await assemblePromptParts(ctx, sessionId, cwd, approval, persona)).text;
+  return (await assemblePromptParts(ctx, sessionId, cwd, approval, persona, execution)).text;
 }

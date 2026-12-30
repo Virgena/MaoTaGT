@@ -15,6 +15,7 @@ import {
   remove,
   save,
   serially,
+  setExecution,
   setWarner,
   setThinking,
   todosOf,
@@ -82,7 +83,9 @@ export const definition: Definition = {
             messages: params?.messages,
             compactions: params?.compactions,
             parent: params?.parent,
+            model_route: params?.model_route,
             thinking: params?.thinking,
+            execution: params?.execution,
           },
           settings.limits,
         ),
@@ -97,6 +100,16 @@ export const definition: Definition = {
           id: params?.id,
           cwd: params?.cwd,
           thinking: params?.thinking,
+        }, settings.limits),
+      );
+    },
+
+    set_execution(params) {
+      return serially(keyOf(params), () =>
+        setExecution(settings.root, {
+          id: params?.id,
+          cwd: params?.cwd,
+          execution: params?.execution,
         }, settings.limits),
       );
     },

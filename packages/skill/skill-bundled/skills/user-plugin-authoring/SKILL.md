@@ -203,8 +203,7 @@ Slots:
 - `composer.card` (single): official occupant id `official`, priority 100.
 - `composer.tools` (list): the `+` skill picker is id `skill-picker`, order 0;
   a higher `order` sits to its right.
-- `composer.actions` (list): official ids `git` (order 10), `context` (20),
-  `send` (30).
+- `composer.actions` (list): official ids `git` (order 10), `send` (30).
 
 Lower `priority` wins and defaults to 100 for official entries and 50 for
 plugin entries. Reusing an official id replaces that cell; when an entry fails

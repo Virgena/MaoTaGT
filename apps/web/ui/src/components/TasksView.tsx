@@ -3,7 +3,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { describe } from "../lib/errors.ts";
 import { getLang, useT, type MessageKey } from "../lib/i18n.ts";
 import { useMaoEvents } from "../lib/maoEvents.ts";
-import { call } from "../lib/rpc.ts";
+import { call, type AppInfo } from "../lib/rpc.ts";
 import { Popover } from "./Popover.tsx";
 import { ScheduleDialog, type ScheduleDraft } from "./ScheduleDialog.tsx";
 
@@ -32,6 +32,8 @@ interface Schedule {
   mode: string;
   prompt?: string;
   spec?: ScheduleSpec;
+  route?: { provider: string; model: string } | null;
+  execution?: string;
   enabled: boolean;
   next_at: string | null;
   run_count: number;
@@ -53,6 +55,12 @@ const MODE_KEYS: Record<string, MessageKey> = {
   remind: "modeRemind",
   agent: "modeAgent",
   script: "modeScript",
+};
+
+const EXECUTION_KEYS: Record<string, MessageKey> = {
+  step: "execStep",
+  plan: "execPlan",
+  autopilot: "execAutopilot",
 };
 
 const FILTER_KEYS: Record<ScheduleFilter, MessageKey> = {
@@ -110,7 +118,7 @@ function ScheduleSwitch({
   return <mao-switch ref={ref} size="sm" checked={checked} disabled={disabled} aria-label={label} />;
 }
 
-export function TasksView({ session }: { session: { id: string; cwd: string } | null }) {
+export function TasksView({ session, info }: { session: { id: string; cwd: string } | null; info: AppInfo | null }) {
   const t = useT();
   const [jobs, setJobs] = useState<Job[]>([]);
   const [schedules, setSchedules] = useState<Schedule[]>([]);
@@ -172,7 +180,9 @@ export function TasksView({ session }: { session: { id: string; cwd: string } | 
         schedule_kind: "cron",
         cron: draft.cron,
         timezone: draft.timezone,
-        permission: "ask",
+        permission: draft.permission,
+        execution: draft.execution,
+        ...(draft.route === null ? {} : { route: draft.route }),
       });
       await refresh();
       return null;
@@ -302,6 +312,13 @@ export function TasksView({ session }: { session: { id: string; cwd: string } | 
                   const toggleKey = `toggle:${schedule.id}`;
                   const deleteKey = `delete:${schedule.id}`;
                   const modeKey = MODE_KEYS[schedule.mode];
+                  const executionKey = schedule.execution === undefined ? undefined : EXECUTION_KEYS[schedule.execution];
+                  const routeModel = schedule.route ?? null;
+                  const routeModelName = routeModel === null
+                    ? null
+                    : (info?.models?.models ?? []).find(
+                        (model) => model.provider === routeModel.provider && model.model === routeModel.model,
+                      )?.name ?? `${routeModel.provider}/${routeModel.model}`;
                   const repeat = repeatLabel(schedule.spec);
                   const next = formatWhen(schedule.next_at);
                   const when =
@@ -314,6 +331,8 @@ export function TasksView({ session }: { session: { id: string; cwd: string } | 
                           : t("scheduleNext", { when: next });
                   const meta: string[] = [];
                   if (schedule.mode !== "remind" && modeKey !== undefined) meta.push(t(modeKey));
+                  if (executionKey !== undefined) meta.push(t(executionKey));
+                  if (routeModelName !== null) meta.push(routeModelName);
                   if (repeat !== null) meta.push(repeat);
                   meta.push(when);
                   return (
@@ -438,6 +457,7 @@ export function TasksView({ session }: { session: { id: string; cwd: string } | 
 
       {dialogOpen ? (
         <ScheduleDialog
+          info={info}
           sessionReady={session !== null}
           onClose={() => setDialogOpen(false)}
           onCreate={createSchedule}

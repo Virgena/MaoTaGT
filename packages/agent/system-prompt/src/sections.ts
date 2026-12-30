@@ -32,6 +32,19 @@ export function approvalText(mode: string | null): string {
   return "";
 }
 
+export function executionText(mode: string | null): string {
+  if (mode === "step") {
+    return "execution: step. Complete one step at a time and let the user continue before the next step.";
+  }
+  if (mode === "plan") {
+    return "execution: plan. Research and produce a concrete plan without changing files or running commands; wait for the user before executing it.";
+  }
+  if (mode === "autopilot") {
+    return "execution: autopilot. Work autonomously within the approval policy; do not stop to ask questions the available context can answer.";
+  }
+  return "";
+}
+
 export interface Builtins {
   sections: SectionInput[];
   variables: VariableInput[];
@@ -57,6 +70,7 @@ export function builtins(persona: string): Builtins {
         text: (facts: PromptFacts) => (facts.cwd === null ? "" : "working directory: {{cwd}}"),
       },
       { name: "approval", order: SECTION_ORDERS.APPROVAL, text: (facts: PromptFacts) => approvalText(facts.approval) },
+      { name: "execution", order: SECTION_ORDERS.EXECUTION, text: (facts: PromptFacts) => executionText(facts.execution) },
     ],
     variables: [
       { name: "session_id", value: (facts: PromptFacts) => facts.session_id },

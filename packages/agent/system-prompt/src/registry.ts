@@ -17,12 +17,14 @@ export const SECTION_ORDERS = {
   ENVIRONMENT: 500,
   WORKING_DIRECTORY: 900,
   APPROVAL: 1000,
+  EXECUTION: 1100,
 } as const;
 
 export interface PromptFacts {
   session_id: string;
   cwd: string | null;
   approval: string | null;
+  execution: string | null;
   persona: string | null;
 }
 
@@ -108,6 +110,7 @@ export function readFacts(value: unknown): PromptFacts {
     session_id: optionalText(input.session_id, "session_id") ?? "",
     cwd: optionalText(input.cwd, "cwd"),
     approval: optionalText(input.approval, "approval"),
+    execution: optionalText(input.execution, "execution"),
     persona: optionalText(input.persona, "persona"),
   };
 }

@@ -3,7 +3,7 @@
 /// and the rows the palette searches, then hands everything to the views.
 
 import { useT } from "../lib/i18n.ts";
-import type { AppInfo, Approval, ContextView, SessionMessage, SessionSummary } from "../lib/rpc.ts";
+import type { AppInfo, Approval, ContextView, ModelRoute, SessionMessage, SessionSummary } from "../lib/rpc.ts";
 import type { HostStatus } from "../lib/rpc.ts";
 import { maskTextSecrets } from "../lib/secretMask.ts";
 import type { TracePrefs } from "../tracePrefs.ts";
@@ -34,6 +34,10 @@ export function MainPane({
   failure,
   approvals,
   context,
+  thinking,
+  modelRoute,
+  permission,
+  execution,
   onCompact,
   spawned,
   trace,
@@ -47,7 +51,12 @@ export function MainPane({
   onPinMany,
   onArchiveMany,
   onRetry,
+  onOpenModels,
   onOpenWorktree,
+  onThinking,
+  onModelRoute,
+  onPermission,
+  onExecution,
   onAnswer,
   onSend,
   onCancel,
@@ -72,6 +81,10 @@ export function MainPane({
   failure: { session: string; text: string } | null;
   approvals: Approval[];
   context: ContextView | null;
+  thinking: string;
+  modelRoute: ModelRoute | null;
+  permission: string;
+  execution: string;
   onCompact: () => void;
   spawned: Record<string, SessionSummary[]>;
   trace: TracePrefs;
@@ -85,7 +98,12 @@ export function MainPane({
   onPinMany: (ids: string[], pinned: boolean) => void;
   onArchiveMany: (ids: string[], archived: boolean) => void;
   onRetry: () => void;
+  onOpenModels: () => void;
   onOpenWorktree: (path: string) => Promise<void>;
+  onThinking: (level: string) => void;
+  onModelRoute: (route: ModelRoute | null) => void;
+  onPermission: (mode: string) => void;
+  onExecution: (mode: string) => void;
   onAnswer: (id: string, decision: "allow" | "deny") => void;
   onSend: (text: string) => void;
   onCancel: () => void;
@@ -117,7 +135,7 @@ export function MainPane({
           onArchiveMany={onArchiveMany}
         />
       ) : page === "scheduled" ? (
-        <TasksView session={active} />
+        <TasksView session={active} info={info} />
       ) : page === "plugins" ? (
         <PluginsView info={info} cwd={project} onOpenSettings={onOpenSettings} />
       ) : (
@@ -133,11 +151,20 @@ export function MainPane({
           hasKey={info?.has_key ?? null}
           approvals={approvals}
           context={context}
+          thinking={thinking}
+          modelRoute={modelRoute}
+          permission={permission}
+          execution={execution}
           onCompact={onCompact}
           spawned={spawned}
           trace={trace}
           onRetry={onRetry}
+          onOpenModels={onOpenModels}
           onOpenWorktree={onOpenWorktree}
+          onThinking={onThinking}
+          onModelRoute={onModelRoute}
+          onPermission={onPermission}
+          onExecution={onExecution}
           onAnswer={onAnswer}
           onSend={onSend}
           onCancel={onCancel}

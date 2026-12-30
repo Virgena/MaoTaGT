@@ -13,7 +13,7 @@ import {
   readScope,
   type Assembly,
 } from "./registry.ts";
-import { DEFAULTS, HARNESS, approvalText, builtins } from "./sections.ts";
+import { DEFAULTS, HARNESS, approvalText, builtins, executionText } from "./sections.ts";
 
 export function readPersona(value: unknown): string {
   return typeof value === "string" && value.trim() !== "" ? value : DEFAULTS.persona;
@@ -204,6 +204,14 @@ export const definition: Definition = {
     if (!approvalText("full").includes("without asking")) problems.push("the full policy reads wrong");
     if (approvalText(null) !== "") problems.push("a missing policy produced text");
     if (approvalText("nonsense") !== "") problems.push("an unknown policy produced text");
+    if (executionText(null) !== "") problems.push("a missing execution mode produced text");
+    if (executionText("interactive") !== "") problems.push("the interactive mode produced text");
+    if (!executionText("plan").includes("plan")) problems.push("the plan mode reads wrong");
+    if (!executionText("step").includes("one step")) problems.push("the step mode reads wrong");
+    if (!executionText("autopilot").includes("autonomously")) problems.push("the autopilot mode reads wrong");
+    const planned = built.assemble(readFacts({ session_id: "s1", execution: "plan" }));
+    if (!planned.text.includes(executionText("plan"))) problems.push("the execution mode was not stated");
+    if (planned.sections.at(-1)?.name !== "execution") problems.push("the execution section did not sort after approval");
 
     seat();
     const before = (await methods.assemble({ session_id: "s" })) as Assembly;

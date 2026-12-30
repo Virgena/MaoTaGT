@@ -7,11 +7,13 @@
 import { useRef, useState } from "react";
 
 import { useT } from "../lib/i18n.ts";
-import type { AppInfo, ContextView } from "../lib/rpc.ts";
+import type { AppInfo, ContextView, ModelRoute } from "../lib/rpc.ts";
 import { registerOfficial, SlotList, SlotSingle } from "../lib/slots.tsx";
 import { ComposerEditor, type ComposerEditorHandle } from "./ComposerEditor.tsx";
 import { ContextMeter } from "./ContextMeter.tsx";
 import { GitControls } from "./GitControls.tsx";
+import { ModelPicker } from "./ModelPicker.tsx";
+import { AgentModePicker, PermissionPicker } from "./PermissionPicker.tsx";
 import { SkillPicker } from "./SkillPicker.tsx";
 
 export interface ComposerProps {
@@ -21,6 +23,15 @@ export interface ComposerProps {
   blocked: boolean;
   context: ContextView | null;
   inConversation: boolean;
+  thinking: string;
+  modelRoute: ModelRoute | null;
+  permission: string;
+  execution: string;
+  onOpenModels: () => void;
+  onThinking: (level: string) => void;
+  onModelRoute: (route: ModelRoute | null) => void;
+  onPermission: (mode: string) => void;
+  onExecution: (mode: string) => void;
   onOpenWorktree: (path: string) => Promise<void>;
   onCompact: () => void;
   onSend: (text: string) => void;
@@ -30,7 +41,27 @@ export interface ComposerProps {
 type SlotProps = Record<string, unknown>;
 
 function ComposerCard(props: ComposerProps) {
-  const { info, cwd, running, blocked, context, inConversation, onOpenWorktree, onCompact, onSend, onCancel } = props;
+  const {
+    info,
+    cwd,
+    running,
+    blocked,
+    context,
+    inConversation,
+    thinking,
+    modelRoute,
+    permission,
+    execution,
+    onOpenModels,
+    onThinking,
+    onModelRoute,
+    onPermission,
+    onExecution,
+    onOpenWorktree,
+    onCompact,
+    onSend,
+    onCancel,
+  } = props;
   const t = useT();
   const hasModel = (info?.models?.models ?? []).some((model) =>
     model.enabled && (info?.models?.providers.find((item) => item.id === model.provider)?.enabled ?? true));
@@ -91,6 +122,37 @@ function ComposerCard(props: ComposerProps) {
           </div>
         </div>
       </div>
+      <div className="composer-meta">
+        <ModelPicker
+          info={info}
+          thinking={thinking}
+          modelRoute={modelRoute}
+          disabled={blocked}
+          onOpenModels={onOpenModels}
+          onThinking={onThinking}
+          onModelRoute={onModelRoute}
+        />
+        <div className="agent-switch">
+          <AgentModePicker
+            value={execution}
+            onChange={onExecution}
+            permission={permission}
+            onPermission={onPermission}
+            disabled={blocked || running}
+          />
+          <PermissionPicker
+            value={permission}
+            onChange={onPermission}
+            execution={execution}
+            onExecution={onExecution}
+            disabled={blocked || running || info?.capabilities?.permission === undefined}
+            note={info?.capabilities?.permission === undefined ? t("permissionOff") : undefined}
+          />
+        </div>
+        {context === null ? null : (
+          <ContextMeter context={context} running={running} onCompact={onCompact} />
+        )}
+      </div>
     </div>
   );
 }
@@ -113,7 +175,7 @@ function OfficialSend(props: SlotProps) {
       disabled={props.blocked === true || props.hasModel !== true || props.empty !== false}
       onClick={props.onSubmit as () => void}
     >
-      <mao-icon name="arrow-up" size={16} />
+      <mao-icon name="arrow-up" size={14} />
     </mao-button>
   );
 }
@@ -145,19 +207,6 @@ registerOfficial("composer.actions", {
       onOpenWorktree={props.onOpenWorktree as (path: string) => Promise<void>}
     />
   ),
-});
-
-registerOfficial("composer.actions", {
-  id: "context",
-  order: 20,
-  render: (props) =>
-    props.context === null || props.context === undefined ? null : (
-      <ContextMeter
-        context={props.context as ContextView}
-        running={props.running === true}
-        onCompact={props.onCompact as () => void}
-      />
-    ),
 });
 
 registerOfficial("composer.actions", {

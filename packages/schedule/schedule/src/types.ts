@@ -1,5 +1,12 @@
 export type ScheduleMode = "remind" | "agent" | "script";
 export type PermissionMode = "ask" | "auto" | "full";
+export type ExecutionMode = "interactive" | "step" | "plan" | "autopilot";
+
+export interface ScheduleRoute {
+  provider: string;
+  model: string;
+  reasoning?: string;
+}
 
 export interface AfterSpec { kind: "after"; after_seconds: number }
 export interface AtSpec { kind: "at"; at: string }
@@ -25,6 +32,8 @@ export interface ScheduleRecord {
   prompt?: string;
   workdir?: string;
   thinking?: string;
+  execution?: ExecutionMode;
+  route?: ScheduleRoute;
   max_steps?: number;
   script_path?: string;
   script_args?: string[];

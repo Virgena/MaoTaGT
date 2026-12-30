@@ -306,8 +306,11 @@ export interface SessionFile {
   compactions?: CompactionRecord[];
   model_route?: ModelRoute | null;
   thinking?: "off" | "low" | "medium" | "high";
+  execution?: ExecutionMode;
   dangling: boolean;
 }
+
+export type ExecutionMode = "interactive" | "step" | "plan" | "autopilot";
 
 /// A model-request failure as a front end reads it: the kind decides what the
 /// page says and whether a retry is even thinkable, and the message is what the

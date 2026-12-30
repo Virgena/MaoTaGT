@@ -583,6 +583,7 @@ export async function persist(
   parent: SubagentOrigin | null,
   route: ModelRoute | null,
   thinking: string,
+  execution: string,
   trace?: PersistTrace,
 ): Promise<void> {
   const lastAssistant = messages.findLastIndex((item) => item.role === "assistant");
@@ -603,6 +604,7 @@ export async function persist(
     messages: traced,
     model_route: route,
     thinking,
+    execution,
     ...(parent === null
       ? {}
       : {

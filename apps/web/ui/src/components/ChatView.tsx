@@ -1,4 +1,4 @@
-import type { AppInfo, Approval, ContextView, SessionMessage, SessionSummary } from "../lib/rpc.ts";
+import type { AppInfo, Approval, ContextView, ModelRoute, SessionMessage, SessionSummary } from "../lib/rpc.ts";
 import { useT } from "../lib/i18n.ts";
 import type { TracePrefs } from "../tracePrefs.ts";
 import { Composer } from "./Composer.tsx";
@@ -17,11 +17,20 @@ export function ChatView({
   failure,
   approvals,
   context,
+  thinking,
+  modelRoute,
+  permission,
+  execution,
   onCompact,
   spawned,
   trace,
   onRetry,
+  onOpenModels,
   onOpenWorktree,
+  onThinking,
+  onModelRoute,
+  onPermission,
+  onExecution,
   onAnswer,
   onSend,
   onCancel,
@@ -39,11 +48,20 @@ export function ChatView({
   hasKey: boolean | null;
   approvals: Approval[];
   context: ContextView | null;
+  thinking: string;
+  modelRoute: ModelRoute | null;
+  permission: string;
+  execution: string;
   onCompact: () => void;
   spawned: Record<string, SessionSummary[]>;
   trace: TracePrefs;
   onRetry: () => void;
+  onOpenModels: () => void;
   onOpenWorktree: (path: string) => Promise<void>;
+  onThinking: (level: string) => void;
+  onModelRoute: (route: ModelRoute | null) => void;
+  onPermission: (mode: string) => void;
+  onExecution: (mode: string) => void;
   onAnswer: (id: string, decision: "allow" | "deny") => void;
   onSend: (text: string) => void;
   onCancel: () => void;
@@ -62,6 +80,15 @@ export function ChatView({
       blocked={kernelError !== null}
       context={context}
       inConversation={!idle}
+      thinking={thinking}
+      modelRoute={modelRoute}
+      permission={permission}
+      execution={execution}
+      onOpenModels={onOpenModels}
+      onThinking={onThinking}
+      onModelRoute={onModelRoute}
+      onPermission={onPermission}
+      onExecution={onExecution}
       onOpenWorktree={onOpenWorktree}
       onCompact={onCompact}
       onSend={onSend}

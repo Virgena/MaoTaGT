@@ -2,6 +2,8 @@ import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 
 import { useT, type MessageKey } from "../lib/i18n.ts";
+import type { AppInfo, ModelRoute } from "../lib/rpc.ts";
+import { EXECUTION_OPTIONS, PERMISSION_OPTIONS } from "./PermissionPicker.tsx";
 import { Select } from "./Select.tsx";
 
 export interface ScheduleDraft {
@@ -9,6 +11,9 @@ export interface ScheduleDraft {
   prompt: string;
   cron: string;
   timezone: string;
+  route: ModelRoute | null;
+  execution: string;
+  permission: string;
 }
 
 type Frequency = "daily" | "weekdays" | "weekly" | "custom";
@@ -54,11 +59,26 @@ function buildCron(frequency: Frequency, time: string, weekday: number, custom: 
   return `${minute} ${hour} * * ${weekday}`;
 }
 
+function readRoute(value: string): ModelRoute | null {
+  if (value === "") return null;
+  try {
+    const parsed = JSON.parse(value) as unknown;
+    if (!Array.isArray(parsed) || parsed.length !== 2) return null;
+    const [provider, model] = parsed;
+    if (typeof provider !== "string" || typeof model !== "string" || provider === "" || model === "") return null;
+    return { provider, model };
+  } catch {
+    return null;
+  }
+}
+
 export function ScheduleDialog({
+  info,
   sessionReady,
   onClose,
   onCreate,
 }: {
+  info: AppInfo | null;
   sessionReady: boolean;
   onClose: () => void;
   onCreate: (draft: ScheduleDraft) => Promise<string | null>;
@@ -72,6 +92,9 @@ export function ScheduleDialog({
   const [cron, setCron] = useState("");
   const [timezone, setTimezone] = useState(localTimezone);
   const [title, setTitle] = useState("");
+  const [modelValue, setModelValue] = useState("");
+  const [execution, setExecution] = useState("interactive");
+  const [permission, setPermission] = useState("ask");
   const [advanced, setAdvanced] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -110,6 +133,9 @@ export function ScheduleDialog({
       prompt: prompt.trim(),
       cron: builtCron,
       timezone: timezone.trim(),
+      route: readRoute(modelValue),
+      execution,
+      permission,
     });
     setBusy(false);
     if (failure === null) onClose();
@@ -126,6 +152,21 @@ export function ScheduleDialog({
     { value: "weekly", label: t("scheduleFrequencyWeekly") },
     { value: "custom", label: t("scheduleFrequencyCustom") },
   ];
+  const providers = (info?.models?.providers ?? []).filter((provider) => provider.enabled);
+  const models = (info?.models?.models ?? []).filter((model) =>
+    model.enabled && (providers.find((item) => item.id === model.provider)?.enabled ?? true));
+  const modelOptions = [
+    { value: "", label: t("scheduleModelDefault") },
+    ...models.map((model) => {
+      const provider = providers.find((item) => item.id === model.provider);
+      return {
+        value: JSON.stringify([model.provider, model.model]),
+        label: provider === undefined ? model.name : `${provider.name} · ${model.name}`,
+      };
+    }),
+  ];
+  const executionOptions = EXECUTION_OPTIONS.map((option) => ({ value: option.value, label: t(option.name) }));
+  const permissionOptions = PERMISSION_OPTIONS.map((option) => ({ value: option.value, label: t(option.name) }));
 
   return createPortal(
     <div
@@ -265,6 +306,36 @@ export function ScheduleDialog({
                   value={timezone}
                   placeholder="Asia/Shanghai"
                   onChange={(event) => setTimezone(event.target.value)}
+                />
+              </div>
+              <div className="sched-field-row">
+                <span className="sched-field-label">{t("model")}</span>
+                <Select
+                  className="sched-field-select"
+                  ariaLabel={t("model")}
+                  value={modelValue}
+                  options={modelOptions}
+                  onChange={setModelValue}
+                />
+              </div>
+              <div className="sched-field-row">
+                <span className="sched-field-label">{t("executionMode")}</span>
+                <Select
+                  className="sched-field-select"
+                  ariaLabel={t("executionMode")}
+                  value={execution}
+                  options={executionOptions}
+                  onChange={setExecution}
+                />
+              </div>
+              <div className="sched-field-row">
+                <span className="sched-field-label">{t("permission")}</span>
+                <Select
+                  className="sched-field-select"
+                  ariaLabel={t("permission")}
+                  value={permission}
+                  options={permissionOptions}
+                  onChange={setPermission}
                 />
               </div>
             </div>
