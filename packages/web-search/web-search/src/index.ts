@@ -132,7 +132,7 @@ function formatResults(results: SearchResult[], query: string, withContent: bool
           : "";
     if (prose !== "") lines.push(`   ${prose}`);
     if (withContent && typeof item.content === "string" && item.content.trim() !== "") {
-      lines.push(`   正文: ${clip(collapse(item.content), MAX_CONTENT_CHARS)}`);
+      lines.push(`   Content: ${clip(collapse(item.content), MAX_CONTENT_CHARS)}`);
     }
     blocks.push(lines.join("\n"));
   });
@@ -143,7 +143,7 @@ async function search(args: Record<string, unknown>, call: Call): Promise<string
   if (!enabled) {
     throw new CallError(
       -32000,
-      "web search is switched off: the user must turn on the 网络搜索 button in the composer toolbar before searching",
+      "web search is switched off: the user must turn on the Web search button in the composer toolbar before searching",
     );
   }
   const query = checkQuery(args.query);
@@ -192,7 +192,7 @@ const toolkit = defineTools([
   {
     capability: TOOL_CAPABILITY,
     description:
-      "Search the web through the DeepSeek Search API and return ranked results with a title, a link and a summary of each page. Use it for anything the user asks about current events, releases, prices, documentation, or facts you are unsure of. The query accepts site:, -site: and quoted phrases. Calls refuse to run while the 网络搜索 switch in the composer is off.",
+      "Search the web through the DeepSeek Search API and return ranked results with a title, a link and a summary of each page. Use it for anything the user asks about current events, releases, prices, documentation, or facts you are unsure of. The query accepts site:, -site: and quoted phrases. Calls refuse to run while the Web search switch in the composer is off.",
     parameters: {
       query: {
         type: "string",
@@ -227,7 +227,7 @@ function uiDescription() {
     slot: "composer.tools",
     id: "web-search",
     order: 50,
-    title: "网络搜索",
+    title: "Web search",
     script: CLIENT_SCRIPT,
   };
 }

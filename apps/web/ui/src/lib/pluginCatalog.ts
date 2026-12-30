@@ -4,7 +4,7 @@
 
 import type { IconName } from "maotaui/icons";
 
-import type { MessageKey } from "./i18n.ts";
+import { tr, type MessageKey } from "./i18n.ts";
 
 export type PluginCategory =
   | "conversation"
@@ -23,175 +23,175 @@ export interface PluginCopy {
 
 interface CatalogEntry {
   category: PluginCategory;
-  zh: PluginCopy;
-  en: PluginCopy;
+  nameKey: MessageKey;
+  descriptionKey: MessageKey;
 }
 
 const CATALOG: Record<string, CatalogEntry> = {
   "agent-core": {
     category: "conversation",
-    zh: { name: "对话引擎", description: "驱动模型思考、调用工具并生成回复。" },
-    en: { name: "Conversation engine", description: "Runs the model loop: thinking, tool calls and replies." },
+    nameKey: "pluginCatalogAgentCoreName",
+    descriptionKey: "pluginCatalogAgentCoreDescription",
   },
   "agent-runner": {
     category: "conversation",
-    zh: { name: "运行调度", description: "按会话排队，让每轮对话顺序执行。" },
-    en: { name: "Run scheduler", description: "Queues turns per session so conversations run in order." },
+    nameKey: "pluginCatalogAgentRunnerName",
+    descriptionKey: "pluginCatalogAgentRunnerDescription",
   },
   "context-agent-instructions": {
     category: "conversation",
-    zh: { name: "项目说明", description: "自动读取 AGENTS.md 和 CLAUDE.md 作为对话背景。" },
-    en: { name: "Project instructions", description: "Loads AGENTS.md and CLAUDE.md into the chat context." },
+    nameKey: "pluginCatalogContextAgentInstructionsName",
+    descriptionKey: "pluginCatalogContextAgentInstructionsDescription",
   },
-  memory: {
+  "memory": {
     category: "conversation",
-    zh: { name: "持久记忆", description: "跨会话记住你的偏好和项目约定。" },
-    en: { name: "Memory", description: "Remembers your preferences and project conventions across chats." },
+    nameKey: "pluginCatalogMemoryName",
+    descriptionKey: "pluginCatalogMemoryDescription",
   },
   "system-prompt": {
     category: "conversation",
-    zh: { name: "系统提示词", description: "为每次对话设定基础行为和语气。" },
-    en: { name: "System prompt", description: "Sets the base instructions and tone for every chat." },
+    nameKey: "pluginCatalogSystemPromptName",
+    descriptionKey: "pluginCatalogSystemPromptDescription",
   },
   "model-router": {
     category: "models",
-    zh: { name: "模型路由", description: "管理模型供应商、可用模型和默认模型。" },
-    en: { name: "Model routing", description: "Manages providers, available models and the default model." },
+    nameKey: "pluginCatalogModelRouterName",
+    descriptionKey: "pluginCatalogModelRouterDescription",
   },
   "model-openai": {
     category: "models",
-    zh: { name: "OpenAI 模型", description: "接入 OpenAI 及兼容接口的模型。" },
-    en: { name: "OpenAI models", description: "Connects OpenAI and OpenAI-compatible models." },
+    nameKey: "pluginCatalogModelOpenaiName",
+    descriptionKey: "pluginCatalogModelOpenaiDescription",
   },
   "model-anthropic": {
     category: "models",
-    zh: { name: "Anthropic 模型", description: "接入 Claude 系列模型。" },
-    en: { name: "Anthropic models", description: "Connects Claude models through the Anthropic API." },
+    nameKey: "pluginCatalogModelAnthropicName",
+    descriptionKey: "pluginCatalogModelAnthropicDescription",
   },
-  tools: {
+  "tools": {
     category: "tools",
-    zh: { name: "工具注册表", description: "汇总模型可以调用的全部工具。" },
-    en: { name: "Tool registry", description: "Collects every tool the model can call." },
+    nameKey: "pluginCatalogToolsName",
+    descriptionKey: "pluginCatalogToolsDescription",
   },
   "tool-fs": {
     category: "tools",
-    zh: { name: "文件读写", description: "让模型读取、写入和编辑文件。" },
-    en: { name: "File access", description: "Lets the model read, write and edit files." },
+    nameKey: "pluginCatalogToolFsName",
+    descriptionKey: "pluginCatalogToolFsDescription",
   },
   "tool-fs-search": {
     category: "tools",
-    zh: { name: "文件搜索", description: "按文件名或内容查找文件。" },
-    en: { name: "File search", description: "Finds files by name or content." },
+    nameKey: "pluginCatalogToolFsSearchName",
+    descriptionKey: "pluginCatalogToolFsSearchDescription",
   },
   "tool-pwsh": {
     category: "tools",
-    zh: { name: "终端工具", description: "让模型执行命令行。" },
-    en: { name: "Terminal tool", description: "Lets the model run terminal commands." },
+    nameKey: "pluginCatalogToolPwshName",
+    descriptionKey: "pluginCatalogToolPwshDescription",
   },
   "pwsh-local": {
     category: "tools",
-    zh: { name: "本地命令行", description: "通过本机 PowerShell 执行命令。" },
-    en: { name: "Local shell", description: "Runs commands with the local PowerShell." },
+    nameKey: "pluginCatalogPwshLocalName",
+    descriptionKey: "pluginCatalogPwshLocalDescription",
   },
   "tool-jobs": {
     category: "tools",
-    zh: { name: "后台任务工具", description: "让模型查看和停止后台任务。" },
-    en: { name: "Background task tools", description: "Lets the model inspect and stop background tasks." },
+    nameKey: "pluginCatalogToolJobsName",
+    descriptionKey: "pluginCatalogToolJobsDescription",
   },
   "tool-skill": {
     category: "tools",
-    zh: { name: "技能工具", description: "让模型按需加载技能说明。" },
-    en: { name: "Skill tool", description: "Lets the model load skill instructions on demand." },
+    nameKey: "pluginCatalogToolSkillName",
+    descriptionKey: "pluginCatalogToolSkillDescription",
   },
   "tool-subagent": {
     category: "tools",
-    zh: { name: "子代理", description: "把子任务交给拥有独立上下文的代理处理。" },
-    en: { name: "Subagents", description: "Hands subtasks to an agent with its own context." },
+    nameKey: "pluginCatalogToolSubagentName",
+    descriptionKey: "pluginCatalogToolSubagentDescription",
   },
   "tool-todo": {
     category: "tools",
-    zh: { name: "任务清单", description: "让模型记录和更新任务计划。" },
-    en: { name: "To-do list", description: "Lets the model track a task plan." },
+    nameKey: "pluginCatalogToolTodoName",
+    descriptionKey: "pluginCatalogToolTodoDescription",
   },
   "tool-cron": {
     category: "data",
-    zh: { name: "定时任务工具", description: "让模型创建和管理定时任务。" },
-    en: { name: "Scheduled task tools", description: "Lets the model create and manage scheduled tasks." },
+    nameKey: "pluginCatalogToolCronName",
+    descriptionKey: "pluginCatalogToolCronDescription",
   },
-  permission: {
+  "permission": {
     category: "tools",
-    zh: { name: "权限确认", description: "执行敏感操作前先征求你的同意。" },
-    en: { name: "Permission prompts", description: "Asks for your approval before sensitive actions." },
+    nameKey: "pluginCatalogPermissionName",
+    descriptionKey: "pluginCatalogPermissionDescription",
   },
-  skill: {
+  "skill": {
     category: "skills",
-    zh: { name: "技能注册表", description: "汇总可用技能，供你和模型选用。" },
-    en: { name: "Skill registry", description: "Collects available skills for you and the model." },
+    nameKey: "pluginCatalogSkillName",
+    descriptionKey: "pluginCatalogSkillDescription",
   },
   "skill-bundled": {
     category: "skills",
-    zh: { name: "内置技能", description: "随应用提供的开箱即用技能。" },
-    en: { name: "Built-in skills", description: "Skills that ship with the app and work out of the box." },
+    nameKey: "pluginCatalogSkillBundledName",
+    descriptionKey: "pluginCatalogSkillBundledDescription",
   },
   "skill-filesystem": {
     category: "skills",
-    zh: { name: "本地技能", description: "读取项目和用户目录里的自定义技能。" },
-    en: { name: "Local skills", description: "Loads custom skills from your project and user folders." },
+    nameKey: "pluginCatalogSkillFilesystemName",
+    descriptionKey: "pluginCatalogSkillFilesystemDescription",
   },
   "maota-web-search": {
     category: "skills",
-    zh: { name: "网络搜索", description: "让模型联网检索资料，默认关闭，可在输入框或设置中开启。" },
-    en: { name: "Web search", description: "Lets the model search the web; off by default, toggled from the composer or settings." },
+    nameKey: "pluginCatalogMaotaWebSearchName",
+    descriptionKey: "pluginCatalogMaotaWebSearchDescription",
   },
-  web: {
+  "web": {
     category: "skills",
-    zh: { name: "网页界面", description: "提供桌面应用和浏览器中的 MaoTa 界面。" },
-    en: { name: "Web interface", description: "Serves the MaoTa interface in the desktop app and browser." },
+    nameKey: "pluginCatalogWebName",
+    descriptionKey: "pluginCatalogWebDescription",
   },
-  hooks: {
+  "hooks": {
     category: "skills",
-    zh: { name: "钩子引擎", description: "在对话的关键节点运行自定义命令或扩展。" },
-    en: { name: "Hooks engine", description: "Runs custom commands and extensions at key conversation points." },
+    nameKey: "pluginCatalogHooksName",
+    descriptionKey: "pluginCatalogHooksDescription",
   },
-  i18n: {
+  "i18n": {
     category: "data",
-    zh: { name: "界面语言", description: "提供多语言文案与语言切换。" },
-    en: { name: "Interface language", description: "Provides translated copy and language switching." },
+    nameKey: "pluginCatalogI18nName",
+    descriptionKey: "pluginCatalogI18nDescription",
   },
-  hmr: {
+  "hmr": {
     category: "skills",
-    zh: { name: "开发热重载", description: "开发插件时，修改源码后自动重启插件。" },
-    en: { name: "Dev hot reload", description: "Restarts plugins when their source changes during development." },
+    nameKey: "pluginCatalogHmrName",
+    descriptionKey: "pluginCatalogHmrDescription",
   },
-  session: {
+  "session": {
     category: "data",
-    zh: { name: "会话存储", description: "保存对话记录、标题和工作目录。" },
-    en: { name: "Chat history", description: "Stores conversations, titles and working directories." },
+    nameKey: "pluginCatalogSessionName",
+    descriptionKey: "pluginCatalogSessionDescription",
   },
-  workspace: {
+  "workspace": {
     category: "data",
-    zh: { name: "项目工作区", description: "管理项目列表、置顶和归档。" },
-    en: { name: "Workspaces", description: "Manages projects, pins and archives." },
+    nameKey: "pluginCatalogWorkspaceName",
+    descriptionKey: "pluginCatalogWorkspaceDescription",
   },
-  settings: {
+  "settings": {
     category: "data",
-    zh: { name: "应用设置", description: "保存主题、语言等个人偏好。" },
-    en: { name: "App settings", description: "Stores preferences such as theme and language." },
+    nameKey: "pluginCatalogSettingsName",
+    descriptionKey: "pluginCatalogSettingsDescription",
   },
-  git: {
+  "git": {
     category: "data",
-    zh: { name: "Git 集成", description: "查看分支状态、切换分支并创建 worktree。" },
-    en: { name: "Git integration", description: "Shows branch status, switches branches and creates worktrees." },
+    nameKey: "pluginCatalogGitName",
+    descriptionKey: "pluginCatalogGitDescription",
   },
-  schedule: {
+  "schedule": {
     category: "data",
-    zh: { name: "定时任务", description: "按计划发送提醒或运行自动化。" },
-    en: { name: "Scheduled tasks", description: "Sends reminders and runs automations on a schedule." },
+    nameKey: "pluginCatalogScheduleName",
+    descriptionKey: "pluginCatalogScheduleDescription",
   },
-  jobs: {
+  "jobs": {
     category: "data",
-    zh: { name: "后台任务", description: "集中登记和管理长时间运行的任务。" },
-    en: { name: "Background tasks", description: "Tracks and manages long-running background work." },
+    nameKey: "pluginCatalogJobsName",
+    descriptionKey: "pluginCatalogJobsDescription",
   },
 };
 
@@ -225,7 +225,7 @@ export const CATEGORY_KEYS: Record<PluginCategory, MessageKey> = {
 export function pluginCopy(id: string, lang: string): PluginCopy | null {
   const entry = CATALOG[id];
   if (entry === undefined) return null;
-  return lang.toLowerCase().startsWith("zh") ? entry.zh : entry.en;
+  return { name: tr(lang, entry.nameKey), description: tr(lang, entry.descriptionKey) };
 }
 
 export function pluginCategory(id: string): PluginCategory {
