@@ -105,9 +105,10 @@
   height: 36px;
   margin: calc(-1 * var(--mt-space-2)) auto var(--mt-space-3);
   padding: 0 var(--mt-space-3);
-  border: 1px solid var(--mt-border);
+  border: 1px solid var(--ui-glass-border);
   border-radius: var(--mt-radius);
-  background: var(--mt-surface-1);
+  background: var(--ui-card-bg);
+  box-shadow: var(--ui-card-shadow);
   color: var(--mt-text-muted);
 }
 
@@ -129,9 +130,10 @@
   min-height: 36px;
   margin: calc(-1 * var(--mt-space-2)) auto var(--mt-space-3);
   padding: 0 var(--mt-space-3);
-  border: 1px solid var(--mt-border);
+  border: 1px solid var(--ui-glass-border);
   border-radius: var(--mt-radius);
-  background: var(--mt-surface-1);
+  background: var(--ui-card-bg);
+  box-shadow: var(--ui-card-shadow);
   color: var(--mt-text-muted);
   font-size: var(--mt-fs-sm);
 }

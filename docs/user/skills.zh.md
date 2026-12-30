@@ -37,7 +37,7 @@
 | 100 | `<项目根>/.agents/skills` | `project` |
 | 300 | `skill-filesystem` 的 `dirs` 配置里的每个目录 | `custom` |
 | 400 | `$MAOTA_HOME/skills`（默认 `~/.maota/skills`） | `user` |
-| 600 | `@maota/skill-bundled` 随包发出的那六个 | `bundled` |
+| 600 | `@maota/skill-bundled` 随包发出的技能 | `bundled` |
 
 项目根是最近一个带 `.git` 的祖先，所以在子目录里开的会话照样能找到仓库发布的技能。两种形状会被读到：文件夹 `<name>/SKILL.md`，扁平文件 `<name>.md`。文件夹最多能嵌在根下面三层，所以分组用的文件夹也能用。技能自带的 `references/`、`scripts/`、`assets/` 永远不会变成它们自己的技能。
 

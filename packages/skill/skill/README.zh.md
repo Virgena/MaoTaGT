@@ -116,7 +116,7 @@ provider 通过本服务注册 `skill.*` capability。`start` 保留当前路由
 ## 进一步探索
 
 - [skill-filesystem](../skill-filesystem/README.zh.md)：读本地那几个根的提供者。
-- [skill-bundled](../skill-bundled/README.zh.md)：随包发出六个技能的提供者。
+- [skill-bundled](../skill-bundled/README.zh.md)：随包发出技能的提供者。
 - [tool-skill](../tool-skill/README.zh.md)：模型用来读正文的那个工具。
 - [技能](../../../docs/user/skills.zh.md)：从使用者的角度看两层与 frontmatter 契约。
 - [plugin-kit](../../plugin-kit/README.zh.md)：这个包复用的 `isPluginEntry`、工具 schema 与 glob 匹配器。

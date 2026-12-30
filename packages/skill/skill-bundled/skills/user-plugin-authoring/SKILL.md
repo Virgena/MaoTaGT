@@ -221,6 +221,12 @@ only on the `el` passed to `mount`, use the globally loaded `mao-*` custom
 elements and MaoTaUI styles, and remove every node, listener, timer and
 observer in the cleanup function. Returning a cleanup function is optional.
 
+Interface contributions must follow the `maota-ui` skill: neutral translucent
+surfaces, no gradients or divider lines, monochrome switches and selection,
+shared `--mt-*` / `--ui-*` variables, `mao-*` elements, content-driven panel
+widths, and the same contrast and focus rules as the official UI. Do not
+paint over official shell chrome or add brand marks.
+
 ## Checks before finishing
 
 - `maota plugin check <dir>` passes for every inserted row.

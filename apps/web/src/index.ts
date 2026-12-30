@@ -9,7 +9,9 @@ import { CallError, runPlugin, type Channel, type Definition, type Route } from 
 
 import { createBridge, type Bridge } from "./bridge.ts";
 import { pickDirectory } from "./dirs.ts";
+import { listPlugins, savePluginConfig, savePluginEnabled } from "./plugins.ts";
 import type { AppInfo, HostCatalog } from "./protocol.ts";
+import { fetchUpdates } from "./releases.ts";
 import { isWebSlot } from "./slots.ts";
 
 const UI = fileURLToPath(new URL("../ui/", import.meta.url));
@@ -76,6 +78,10 @@ const uiContributions = new Map<string, UiContribution>();
 
 function codeOf(error: unknown): number {
   return error instanceof CallError ? error.code : -32603;
+}
+
+function isRecordValue(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
 function messageOf(error: unknown): string {
@@ -185,13 +191,30 @@ async function rpc(request: IncomingMessage, response: ServerResponse): Promise<
     const result =
       method === "app.info"
         ? await info()
-        : method === "workspace.pick"
+        : method === "app.updates"
+          ? await fetchUpdates(VERSION)
+          : method === "workspace.pick"
           ? await pickDirectory(params.default_path)
           : method === "ui.list"
             ? await listUiContributions(channel)
             : method === "ui.call"
               ? await callUiContribution(params)
-              : await bridge.handle(method, params);
+              : method === "plugins.list"
+                ? { plugins: await listPlugins() }
+                : method === "plugins.save_config"
+                  ? await savePluginConfig(
+                      typeof params.id === "string" ? params.id : "",
+                      isRecordValue(params.patch) ? params.patch : {},
+                      Array.isArray(params.remove)
+                        ? params.remove.filter((item): item is string => typeof item === "string")
+                        : [],
+                    )
+                  : method === "plugins.set_enabled"
+                    ? await savePluginEnabled(
+                        typeof params.id === "string" ? params.id : "",
+                        params.enabled === true,
+                      )
+                  : await bridge.handle(method, params);
     json(response, { result: result ?? null });
   } catch (error) {
     json(response, { error: { code: codeOf(error), message: messageOf(error) } });
@@ -385,7 +408,6 @@ export const definition: Definition = {
 
   async setup(wiring) {
     settings = settingsFrom(wiring.config, process.env.NODE_ENV);
-    bridge = createBridge(wiring.channel, wiring.capabilities);
 
     server = createServer((request, response) => {
       void handle(request, response).catch((error: unknown) => {
@@ -415,6 +437,7 @@ export const definition: Definition = {
   async start(wiring) {
     capabilities = wiring.capabilities ?? {};
     channel = wiring.channel;
+    bridge = createBridge(channel, capabilities);
     await bridge.open();
     const pipe = desktopPipe();
     let listening = await listenOnce(pipe);

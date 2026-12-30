@@ -6,7 +6,9 @@
   align-items: flex-start;
   justify-content: center;
   padding-top: 120px;
-  background: color-mix(in srgb, var(--mt-bg) 72%, transparent);
+  background: color-mix(in srgb, var(--mt-bg) 58%, transparent);
+  -webkit-backdrop-filter: blur(8px);
+  backdrop-filter: blur(8px);
 }
 
 .palette {
@@ -15,9 +17,11 @@
   width: min(560px, calc(100vw - 48px));
   max-height: 420px;
   overflow: hidden;
-  border: 1px solid var(--mt-border);
+  border: 0;
   border-radius: var(--mt-radius-xl);
-  background: var(--mt-surface-1);
+  background: var(--ui-glass-panel);
+  -webkit-backdrop-filter: blur(24px) saturate(1.4);
+  backdrop-filter: blur(24px) saturate(1.4);
   box-shadow: var(--mt-shadow-overlay);
 }
 
@@ -73,7 +77,7 @@
 .palette-item:hover,
 .palette-item:focus-visible {
   outline: none;
-  background: var(--mt-surface-2);
+  background: var(--ui-hover);
 }
 
 .palette-name {

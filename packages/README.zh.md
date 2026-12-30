@@ -48,7 +48,7 @@ kind: "package-group"
 | `@maota/settings` | [`settings/settings`](settings/settings/) | `settings` | Host 自有的语言与主题偏好。 |
 | `@maota/workspace` | [`workspace/workspace`](workspace/workspace/) | `workspace` | 项目注册，以及全局的会话置顶和归档集合。 |
 | `@maota/skill` | [`skill/skill`](skill/skill/) | `skill` | 一轮用来列出技能、加载其中一个、并渲染目录的注册表。 |
-| `@maota/skill-bundled` | [`skill/skill-bundled`](skill/skill-bundled/) | `skill.bundled` | 随仓库一起发布的六个技能。 |
+| `@maota/skill-bundled` | [`skill/skill-bundled`](skill/skill-bundled/) | `skill.bundled` | 随仓库一起发布的技能。 |
 | `@maota/skill-filesystem` | [`skill/skill-filesystem`](skill/skill-filesystem/) | `skill.filesystem` | 从本地根目录读取的技能。 |
 | `@maota/tool-fs` | [`fs/tool-fs`](fs/tool-fs/) | `tool.read`、`tool.write`、`tool.edit` | 模型借它读文件、写文件、改文件。 |
 | `@maota/tool-fs-search` | [`fs/tool-fs-search`](fs/tool-fs-search/) | `tool.glob`、`tool.grep` | 按路径模式找文件、按正则找行的两个工具。 |

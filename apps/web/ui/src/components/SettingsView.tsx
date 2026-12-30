@@ -1,17 +1,26 @@
 import {
+  useCallback,
   useEffect,
   useRef,
   useState,
+  type CSSProperties,
   type KeyboardEvent as ReactKeyboardEvent,
+  type MouseEvent as ReactMouseEvent,
+  type PointerEvent as ReactPointerEvent,
   type ReactNode,
 } from "react";
 import { createPortal } from "react-dom";
 
-import { LANGS, useT } from "../lib/i18n.ts";
+import { LANGS, useLang, useT } from "../lib/i18n.ts";
 import { maoValue, useMaoEvents } from "../lib/maoEvents.ts";
-import type { AppInfo, ThemePreference } from "../lib/rpc.ts";
-import type { TracePatch, TracePrefs, TracePhrases, TraceProgress, TraceStats, TraceStatsTokens, TraceVerbosity } from "../tracePrefs.ts";
+import { buildConfigFields } from "../lib/pluginFields.ts";
+import { isPluginConfigurable, pluginCopy } from "../lib/pluginCatalog.ts";
+import { call, type AppInfo, type PluginInfoView, type ThemePreference } from "../lib/rpc.ts";
+import { DEFAULT_TRACE, type TracePatch, type TracePrefs, type TracePhrases, type TraceProgress, type TraceStats, type TraceStatsTokens, type TraceVerbosity } from "../tracePrefs.ts";
+import { AboutSettings } from "./AboutSettings.tsx";
 import { ModelsSettings } from "./ModelsSettings.tsx";
+import { PluginConfigPanel } from "./PluginConfigPanel.tsx";
+import { Popover } from "./Popover.tsx";
 import { Select } from "./Select.tsx";
 
 function parsePhrases(text: string): string[] {
@@ -31,7 +40,11 @@ interface Row extends NavItem {
   name: string;
   control?: ReactNode;
   block?: { id: string; heading: string };
+  modified?: boolean;
+  onReset?: () => void;
 }
+
+const DEFAULT_MAX_STEPS = 50;
 
 interface Section {
   id: string;
@@ -40,6 +53,7 @@ interface Section {
   rows: Row[];
   nav: NavItem[];
   search?: NavItem[];
+  leaf?: boolean;
 }
 
 interface Jump {
@@ -49,6 +63,31 @@ interface Jump {
 
 const FOCUSABLE =
   'button:not(:disabled), input:not(:disabled), select:not(:disabled), textarea:not(:disabled), a[href], [tabindex]:not([tabindex="-1"])';
+
+interface DialogRect {
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+}
+
+const DIALOG_MARGIN = 8;
+const MIN_DIALOG_WIDTH = 560;
+const MIN_DIALOG_HEIGHT = 400;
+
+function clampDialogRect(next: DialogRect): DialogRect {
+  const viewportWidth = window.innerWidth;
+  const viewportHeight = window.innerHeight;
+  const maxWidth = Math.max(280, viewportWidth - DIALOG_MARGIN * 2);
+  const maxHeight = Math.max(240, viewportHeight - DIALOG_MARGIN * 2);
+  const minWidth = Math.min(MIN_DIALOG_WIDTH, maxWidth);
+  const minHeight = Math.min(MIN_DIALOG_HEIGHT, maxHeight);
+  const width = Math.min(Math.max(next.width, minWidth), maxWidth);
+  const height = Math.min(Math.max(next.height, minHeight), maxHeight);
+  const x = Math.min(Math.max(next.x, DIALOG_MARGIN), Math.max(DIALOG_MARGIN, viewportWidth - width - DIALOG_MARGIN));
+  const y = Math.min(Math.max(next.y, DIALOG_MARGIN), Math.max(DIALOG_MARGIN, viewportHeight - height - DIALOG_MARGIN));
+  return { x: Math.round(x), y: Math.round(y), width: Math.round(width), height: Math.round(height) };
+}
 
 function MaxStepsInput({
   value,
@@ -96,6 +135,7 @@ export function SettingsView({
   info,
   theme,
   locale,
+  localeSetting,
   trace,
   maxSteps,
   onTheme,
@@ -111,6 +151,7 @@ export function SettingsView({
   info: AppInfo | null;
   theme: string;
   locale: string;
+  localeSetting?: string | null;
   trace: TracePrefs;
   maxSteps: number | null;
   onTheme: (theme: ThemePreference) => void;
@@ -122,6 +163,7 @@ export function SettingsView({
   onClose: () => void;
 }) {
   const t = useT();
+  const lang = useLang();
   const dialog = useRef<HTMLDivElement | null>(null);
   const pane = useRef<HTMLDivElement | null>(null);
   const [section, setSection] = useState("general");
@@ -131,6 +173,13 @@ export function SettingsView({
   const [modelEditing, setModelEditing] = useState(false);
   const [expanded, setExpanded] = useState<Record<string, boolean>>({ general: true });
   const [phraseText, setPhraseText] = useState("");
+  const [pluginMeta, setPluginMeta] = useState<PluginInfoView[]>([]);
+  const [pluginMetaState, setPluginMetaState] = useState<"loading" | "ready" | "error">("loading");
+  const [rect, setRectState] = useState<DialogRect | null>(null);
+  const rectRef = useRef<DialogRect | null>(null);
+  const [dragging, setDragging] = useState(false);
+  const [resizing, setResizing] = useState(false);
+  const [rowMenu, setRowMenu] = useState<string | null>(null);
   const themeRef = useRef<HTMLElement>(null);
   const collapseRef = useRef<HTMLElement>(null);
   const failuresRef = useRef<HTMLElement>(null);
@@ -149,15 +198,37 @@ export function SettingsView({
     setPhraseText(trace.phrases.phrases.join("\n"));
   }, [trace.phrases]);
 
-  const pluginRows = [...new Set(Object.values(info?.capabilities ?? {}).map((route) => route.plugin))]
-    .sort()
-    .map((plugin) => {
-      const note = Object.entries(info?.capabilities ?? {})
-        .filter(([, route]) => route.plugin === plugin)
-        .map(([capability]) => capability)
-        .join(" · ");
-      return { id: plugin, name: plugin, label: plugin, note };
-    });
+  const loadPluginMeta = useCallback(async (): Promise<void> => {
+    try {
+      const reply = await call<{ plugins?: PluginInfoView[] }>("plugins.list");
+      setPluginMeta(reply.plugins ?? []);
+      setPluginMetaState("ready");
+    } catch {
+      setPluginMetaState("error");
+    }
+  }, []);
+
+  useEffect(() => {
+    if (!open) return;
+    void loadPluginMeta();
+  }, [info, loadPluginMeta, open]);
+
+  const configurablePlugins = pluginMeta.filter(
+    (plugin) => !plugin.disabled && isPluginConfigurable(plugin.id, plugin.config),
+  );
+  const pluginSections: Section[] = configurablePlugins.map((plugin) => {
+    const label = pluginCopy(plugin.id, lang)?.name ?? plugin.id;
+    const fields = buildConfigFields(plugin.id, plugin, t);
+    return {
+      id: `plugin-${plugin.id}`,
+      group: t("plugins"),
+      label,
+      rows: [],
+      nav: [],
+      search: fields.map((field) => ({ id: field.key, label: field.label })),
+      leaf: true,
+    };
+  });
 
   const sections: Section[] = [
     {
@@ -170,6 +241,8 @@ export function SettingsView({
           name: t("language"),
           label: t("language"),
           note: t("languageNote"),
+          modified: localeSetting !== undefined && localeSetting !== null && localeSetting !== "system",
+          onReset: () => onLanguage("system"),
           control: (
             <Select
               ariaLabel={t("language")}
@@ -194,6 +267,8 @@ export function SettingsView({
           name: t("lightDark"),
           label: t("lightDark"),
           block: { id: "appearance-block", heading: t("appearance") },
+          modified: theme !== "system",
+          onReset: () => onTheme("system"),
           control: (
             <mao-segmented ref={themeRef} label={t("lightDark")} value={theme}>
               {[
@@ -212,6 +287,8 @@ export function SettingsView({
           label: t("traceProgress"),
           note: t("traceProgressNote"),
           block: { id: "display-block", heading: t("traceDisplay") },
+          modified: trace.progress !== DEFAULT_TRACE.progress,
+          onReset: () => onTrace({ trace_progress: DEFAULT_TRACE.progress }),
           control: (
             <Select
               ariaLabel={t("traceProgress")}
@@ -231,6 +308,8 @@ export function SettingsView({
           name: t("traceVerbosity"),
           label: t("traceVerbosity"),
           note: t("traceVerbosityNote"),
+          modified: trace.verbosity !== DEFAULT_TRACE.verbosity,
+          onReset: () => onTrace({ trace_verbosity: DEFAULT_TRACE.verbosity }),
           control: (
             <Select
               ariaLabel={t("traceVerbosity")}
@@ -250,6 +329,8 @@ export function SettingsView({
           name: t("traceStats"),
           label: t("traceStats"),
           note: t("traceStatsNote"),
+          modified: trace.stats !== DEFAULT_TRACE.stats,
+          onReset: () => onTrace({ trace_stats: DEFAULT_TRACE.stats }),
           control: (
             <Select
               ariaLabel={t("traceStats")}
@@ -269,6 +350,8 @@ export function SettingsView({
           name: t("traceStatsTokens"),
           label: t("traceStatsTokens"),
           note: t("traceStatsTokensNote"),
+          modified: trace.statsTokens !== DEFAULT_TRACE.statsTokens,
+          onReset: () => onTrace({ trace_stats_tokens: DEFAULT_TRACE.statsTokens }),
           control: (
             <Select
               ariaLabel={t("traceStatsTokens")}
@@ -287,6 +370,8 @@ export function SettingsView({
           name: t("traceCollapseCompleted"),
           label: t("traceCollapseCompleted"),
           note: t("traceCollapseCompletedNote"),
+          modified: trace.collapseCompleted !== DEFAULT_TRACE.collapseCompleted,
+          onReset: () => onTrace({ trace_collapse_completed: DEFAULT_TRACE.collapseCompleted }),
           control: (
             <mao-switch
               ref={collapseRef}
@@ -300,6 +385,8 @@ export function SettingsView({
           name: t("traceAutoExpandFailures"),
           label: t("traceAutoExpandFailures"),
           note: t("traceAutoExpandFailuresNote"),
+          modified: trace.autoExpandFailures !== DEFAULT_TRACE.autoExpandFailures,
+          onReset: () => onTrace({ trace_auto_expand_failures: DEFAULT_TRACE.autoExpandFailures }),
           control: (
             <mao-switch
               ref={failuresRef}
@@ -313,6 +400,8 @@ export function SettingsView({
           name: t("traceTerminalSimple"),
           label: t("traceTerminalSimple"),
           note: t("traceTerminalSimpleNote"),
+          modified: trace.terminalSimple !== DEFAULT_TRACE.terminalSimple,
+          onReset: () => onTrace({ trace_terminal_simple: DEFAULT_TRACE.terminalSimple }),
           control: (
             <mao-switch
               ref={terminalRef}
@@ -326,6 +415,13 @@ export function SettingsView({
           name: t("tracePhrases"),
           label: t("tracePhrases"),
           note: t("tracePhrasesNote"),
+          modified:
+            trace.phrases.mode !== DEFAULT_TRACE.phrases.mode ||
+            trace.phrases.phrases.length !== DEFAULT_TRACE.phrases.phrases.length,
+          onReset: () => {
+            setPhraseText(DEFAULT_TRACE.phrases.phrases.join("\n"));
+            onTrace({ trace_phrases: { mode: DEFAULT_TRACE.phrases.mode, phrases: [...DEFAULT_TRACE.phrases.phrases] } });
+          },
           control: (
             <div className="settings-phrases">
               <Select
@@ -384,6 +480,8 @@ export function SettingsView({
           name: t("maxSteps"),
           label: t("maxSteps"),
           note: t("maxStepsNote"),
+          modified: maxSteps !== null && maxSteps !== DEFAULT_MAX_STEPS,
+          onReset: () => onMaxSteps(DEFAULT_MAX_STEPS),
           control: <MaxStepsInput value={maxSteps} onCommit={onMaxSteps} />,
         },
       ],
@@ -401,12 +499,16 @@ export function SettingsView({
         { id: "models", label: t("model") },
       ],
     },
+    ...pluginSections,
     {
       id: "about",
       group: t("system"),
       label: t("about"),
-      rows: pluginRows,
-      nav: pluginRows,
+      rows: [],
+      nav: [
+        { id: "version", label: t("currentVersion") },
+        { id: "updates", label: t("versionUpdates") },
+      ],
     },
   ];
 
@@ -489,6 +591,104 @@ export function SettingsView({
     onSectionHandled?.();
   }, [onSectionHandled, open, requestedSection]);
 
+  useEffect(() => {
+    if (open) return;
+    rectRef.current = null;
+    setRectState(null);
+    setDragging(false);
+    setResizing(false);
+  }, [open]);
+
+  useEffect(() => {
+    if (!open) return;
+    const onViewportResize = (): void => {
+      if (rectRef.current === null) return;
+      const next = clampDialogRect(rectRef.current);
+      rectRef.current = next;
+      setRectState(next);
+    };
+    window.addEventListener("resize", onViewportResize);
+    return () => window.removeEventListener("resize", onViewportResize);
+  }, [open]);
+
+  const setRect = (next: DialogRect | null): void => {
+    rectRef.current = next;
+    setRectState(next);
+  };
+
+  const currentBounds = (): DialogRect | null => {
+    if (rectRef.current !== null) return rectRef.current;
+    const node = dialog.current;
+    if (node === null) return null;
+    const box = node.getBoundingClientRect();
+    return { x: box.left, y: box.top, width: box.width, height: box.height };
+  };
+
+  const startDrag = (event: ReactPointerEvent<HTMLElement>): void => {
+    if (event.button !== 0) return;
+    const targetElement = event.target instanceof HTMLElement ? event.target : null;
+    if (targetElement?.closest("button")) return;
+    const start = currentBounds();
+    if (start === null) return;
+    event.preventDefault();
+    const originX = event.clientX;
+    const originY = event.clientY;
+    setDragging(true);
+    const move = (moveEvent: PointerEvent): void => {
+      setRect(
+        clampDialogRect({
+          ...start,
+          x: start.x + moveEvent.clientX - originX,
+          y: start.y + moveEvent.clientY - originY,
+        }),
+      );
+    };
+    const finish = (): void => {
+      setDragging(false);
+      window.removeEventListener("pointermove", move);
+      window.removeEventListener("pointerup", finish);
+      window.removeEventListener("pointercancel", finish);
+    };
+    window.addEventListener("pointermove", move);
+    window.addEventListener("pointerup", finish);
+    window.addEventListener("pointercancel", finish);
+  };
+
+  const startResize = (event: ReactPointerEvent<HTMLElement>): void => {
+    if (event.button !== 0) return;
+    const start = currentBounds();
+    if (start === null) return;
+    event.preventDefault();
+    event.stopPropagation();
+    const originX = event.clientX;
+    const originY = event.clientY;
+    setResizing(true);
+    const move = (moveEvent: PointerEvent): void => {
+      setRect(
+        clampDialogRect({
+          ...start,
+          width: start.width + moveEvent.clientX - originX,
+          height: start.height + moveEvent.clientY - originY,
+        }),
+      );
+    };
+    const finish = (): void => {
+      setResizing(false);
+      window.removeEventListener("pointermove", move);
+      window.removeEventListener("pointerup", finish);
+      window.removeEventListener("pointercancel", finish);
+    };
+    window.addEventListener("pointermove", move);
+    window.addEventListener("pointerup", finish);
+    window.addEventListener("pointercancel", finish);
+  };
+
+  const resetRect = (event: ReactMouseEvent<HTMLElement>): void => {
+    const targetElement = event.target instanceof HTMLElement ? event.target : null;
+    if (targetElement?.closest("button")) return;
+    setRect(null);
+  };
+
   const onKeyDown = (event: ReactKeyboardEvent<HTMLDivElement>): void => {
     if (event.key === "Escape") {
       if (modelEditing) return;
@@ -521,6 +721,22 @@ export function SettingsView({
 
   if (!open) return null;
 
+  const dialogStyle: CSSProperties | undefined =
+    rect === null
+      ? undefined
+      : {
+          position: "fixed",
+          left: rect.x,
+          top: rect.y,
+          width: rect.width,
+          height: rect.height,
+          maxWidth: "none",
+          maxHeight: "none",
+        };
+  const shownPluginId = shown.id.startsWith("plugin-") ? shown.id.slice("plugin-".length) : null;
+  const shownPlugin =
+    shownPluginId === null ? undefined : pluginMeta.find((plugin) => plugin.id === shownPluginId);
+
   return createPortal(
     <div
       className="settings-scrim"
@@ -529,7 +745,8 @@ export function SettingsView({
       }}
     >
       <div
-        className="settings-dialog"
+        className={`settings-dialog${dragging ? " is-dragging" : ""}${resizing ? " is-resizing" : ""}`}
+        style={dialogStyle}
         ref={dialog}
         role="dialog"
         aria-modal="true"
@@ -537,8 +754,17 @@ export function SettingsView({
         tabIndex={-1}
         onKeyDown={onKeyDown}
       >
-        <header className="settings-dialog-head">
-          <span id="settings-dialog-title">{t("settings")}</span>
+        <header
+          className="settings-dialog-head"
+          onPointerDown={startDrag}
+          onDoubleClick={resetRect}
+        >
+          <span id="settings-dialog-title" className="settings-dialog-title">
+            <span className="settings-drag-grip" aria-hidden="true">
+              <mao-icon name="grip-horizontal" size={14} />
+            </span>
+            {t("settings")}
+          </span>
           <button
             type="button"
             className="settings-close"
@@ -606,6 +832,20 @@ export function SettingsView({
                   {sections.filter((item) => item.group === group).map((item) => {
                     const isOpen = expanded[item.id] ?? false;
                     const isActive = item.id === section;
+                    if (item.leaf === true) {
+                      return (
+                        <div key={item.id}>
+                          <button
+                            type="button"
+                            className={`settings-nav-child settings-nav-leaf${isActive ? " is-on" : ""}`}
+                            aria-current={isActive ? "page" : undefined}
+                            onClick={() => go(item.id)}
+                          >
+                            {item.label}
+                          </button>
+                        </div>
+                      );
+                    }
                     return (
                       <div key={item.id}>
                         <button
@@ -648,7 +888,25 @@ export function SettingsView({
           <div className="settings-pane" ref={pane}>
             <div className="settings-content">
               <section key={shown.id} className="settings-section" id={`settings-section-${shown.id}`}>
-                {shown.id === "models" ? (
+                {shownPluginId !== null ? (
+                  <div className="settings-plugin-pane">
+                    {shownPlugin?.disabled === true ? (
+                      <mao-notice className="plugins-notice" tone="info">
+                        {t("pluginDisabledConfigNote")}
+                      </mao-notice>
+                    ) : null}
+                    <PluginConfigPanel
+                      key={shownPluginId}
+                      id={shownPluginId}
+                      plugin={shownPlugin}
+                      metaState={pluginMetaState}
+                      idPrefix={`settings-${shown.id}-`}
+                      onSaved={async () => {
+                        await loadPluginMeta();
+                      }}
+                    />
+                  </div>
+                ) : shown.id === "models" ? (
                   <div id={`settings-models-${target ?? "models"}`}>
                     <ModelsSettings
                       key={target === "providers" ? "providers" : "models"}
@@ -659,6 +917,8 @@ export function SettingsView({
                       onOpenProviders={() => go("models", "providers")}
                     />
                   </div>
+                ) : shown.id === "about" ? (
+                  <AboutSettings info={info} />
                 ) : (
                   blocks.map((block, index) => (
                     <div key={block.id ?? index} className="settings-block">
@@ -671,19 +931,58 @@ export function SettingsView({
                         </div>
                       )}
                       <div className="settings-card">
-                        {block.rows.map((row) => (
-                          <div
-                            key={row.id}
-                            className="settings-item"
-                            id={`settings-${shown.id}-${row.id}`}
-                          >
-                            <div className="settings-item-text">
-                              <div className="settings-item-name">{row.name}</div>
-                              {row.note === undefined ? null : <div className="settings-item-note">{row.note}</div>}
+                        {block.rows.map((row) => {
+                          const menuId = `${shown.id}:${row.id}`;
+                          const hasReset = row.onReset !== undefined;
+                          return (
+                            <div
+                              key={row.id}
+                              className={`settings-item${hasReset ? " has-reset" : ""}${row.modified === true ? " is-modified" : ""}${rowMenu === menuId ? " is-menu-open" : ""}`}
+                              id={`settings-${shown.id}-${row.id}`}
+                              title={row.modified === true ? t("pluginConfigModifiedHint") : undefined}
+                            >
+                              {hasReset ? (
+                                <div className="settings-item-main">
+                                  <Popover
+                                    className="plugin-config-gear settings-row-gear"
+                                    title={t("pluginConfigMenu")}
+                                    align="center"
+                                    outside
+                                    portalPlacement="below"
+                                    open={rowMenu === menuId}
+                                    onToggle={() => setRowMenu(rowMenu === menuId ? null : menuId)}
+                                    onClose={() => setRowMenu(null)}
+                                    label={<mao-icon name="settings" size={13} />}
+                                  >
+                                    <button
+                                      type="button"
+                                      className="option"
+                                      disabled={row.modified !== true}
+                                      onClick={() => {
+                                        setRowMenu(null);
+                                        row.onReset?.();
+                                      }}
+                                    >
+                                      <span className="option-text">
+                                        <span className="option-name">{t("pluginConfigReset")}</span>
+                                      </span>
+                                    </button>
+                                  </Popover>
+                                  <div className="settings-item-text">
+                                    <div className="settings-item-name">{row.name}</div>
+                                    {row.note === undefined ? null : <div className="settings-item-note">{row.note}</div>}
+                                  </div>
+                                </div>
+                              ) : (
+                                <div className="settings-item-text">
+                                  <div className="settings-item-name">{row.name}</div>
+                                  {row.note === undefined ? null : <div className="settings-item-note">{row.note}</div>}
+                                </div>
+                              )}
+                              {row.control === undefined ? null : <div className="settings-item-control">{row.control}</div>}
                             </div>
-                            {row.control === undefined ? null : <div className="settings-item-control">{row.control}</div>}
-                          </div>
-                        ))}
+                          );
+                        })}
                       </div>
                     </div>
                   ))
@@ -692,6 +991,14 @@ export function SettingsView({
             </div>
           </div>
         </div>
+        <span
+          className="settings-resize-handle"
+          aria-hidden="true"
+          onPointerDown={startResize}
+          title={t("settingsResize")}
+        >
+          <mao-icon name="move-diagonal-2" size={12} />
+        </span>
       </div>
     </div>,
     document.body,

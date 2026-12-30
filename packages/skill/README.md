@@ -9,7 +9,7 @@ English | [中文](README.zh.md)
 
 ## Summary
 
-A skill is instructions a project writes or a deployment ships: one directory with one `SKILL.md`, discovered from a root and read only when a task matches one. This group is the whole chain. [`skill`](skill/README.md) owns the dialect and the registry: the frontmatter rules, the catalog and body renderers, and the `skill` capability that discovers every `skill.*` provider. [`skill-filesystem`](skill-filesystem/README.md) reads the local roots. [`skill-bundled`](skill-bundled/README.md) ships six skills inside its own directory. [`tool-skill`](tool-skill/README.md) is the model's side: the tool that loads one body by name.
+A skill is instructions a project writes or a deployment ships: one directory with one `SKILL.md`, discovered from a root and read only when a task matches one. This group is the whole chain. [`skill`](skill/README.md) owns the dialect and the registry: the frontmatter rules, the catalog and body renderers, and the `skill` capability that discovers every `skill.*` provider. [`skill-filesystem`](skill-filesystem/README.md) reads the local roots. [`skill-bundled`](skill-bundled/README.md) ships its bundled skills inside its own directory. [`tool-skill`](tool-skill/README.md) is the model's side: the tool that loads one body by name.
 
 ## Table of Contents
 
@@ -26,7 +26,7 @@ A skill is instructions a project writes or a deployment ships: one directory wi
 |---|---|---|---|
 | `@maota/skill` | [`skill`](skill/README.md) | `skill` | The dialect and the registry: the frontmatter projection, the two renderers, the rank rules, and the capability that merges what every provider offers. Imported for its vocabulary and spawned for its capability. |
 | `@maota/skill-filesystem` | [`skill-filesystem`](skill-filesystem/README.md) | `skill.filesystem` | The local provider: the project's `.agents/skills`, the configured `dirs`, and `$MAOTA_HOME/skills`. |
-| `@maota/skill-bundled` | [`skill-bundled`](skill-bundled/README.md) | `skill.bundled` | The shipped provider: six skills under its own `skills/`, at the lowest rank. |
+| `@maota/skill-bundled` | [`skill-bundled`](skill-bundled/README.md) | `skill.bundled` | The shipped provider: bundled skills under its own `skills/`, at the lowest rank. |
 | `@maota/tool-skill` | [`tool-skill`](tool-skill/README.md) | `tool.skill` | The model's side: the `skill` tool, which loads one body by name and wraps it. |
 
 A provider is any package that provides a `skill.*` capability, so the registry is not tied to these two: a deployment that reads skills from somewhere else adds a package and nothing changes here. `skill-filesystem` and `skill-bundled` are the two a default profile mounts.

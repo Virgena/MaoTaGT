@@ -9,7 +9,7 @@ kind: "package-group"
 
 ## 概述
 
-技能是项目写下、或部署随包发出的指令：一个目录里一个 `SKILL.md`，从某个根被发现，只有任务匹配时才被读取。这一组就是整条链。[`skill`](skill/README.zh.md) 持有方言与注册表：frontmatter 规则、目录与正文的渲染，以及发现每个 `skill.*` 提供者的 `skill` 能力。[`skill-filesystem`](skill-filesystem/README.zh.md) 读本地那几个根。[`skill-bundled`](skill-bundled/README.zh.md) 在自己的目录里随包发出六个技能。[`tool-skill`](tool-skill/README.zh.md) 是模型那一侧：按名字把一个正文读出来的工具。
+技能是项目写下、或部署随包发出的指令：一个目录里一个 `SKILL.md`，从某个根被发现，只有任务匹配时才被读取。这一组就是整条链。[`skill`](skill/README.zh.md) 持有方言与注册表：frontmatter 规则、目录与正文的渲染，以及发现每个 `skill.*` 提供者的 `skill` 能力。[`skill-filesystem`](skill-filesystem/README.zh.md) 读本地那几个根。[`skill-bundled`](skill-bundled/README.zh.md) 在自己的目录里随包发出技能。[`tool-skill`](tool-skill/README.zh.md) 是模型那一侧：按名字把一个正文读出来的工具。
 
 ## 目录
 
@@ -26,7 +26,7 @@ kind: "package-group"
 |---|---|---|---|
 | `@maota/skill` | [`skill`](skill/README.zh.md) | `skill` | 方言与注册表：frontmatter 投影、两个渲染器、rank 规则，以及把每个提供者交上来的东西合并起来的能力。为词汇被 import，为能力被拉起。 |
 | `@maota/skill-filesystem` | [`skill-filesystem`](skill-filesystem/README.zh.md) | `skill.filesystem` | 本地提供者：项目的 `.agents/skills`、配置的 `dirs`、以及 `$MAOTA_HOME/skills`。 |
-| `@maota/skill-bundled` | [`skill-bundled`](skill-bundled/README.zh.md) | `skill.bundled` | 随包发货的提供者：自己 `skills/` 下的六个技能，rank 最低。 |
+| `@maota/skill-bundled` | [`skill-bundled`](skill-bundled/README.zh.md) | `skill.bundled` | 随包发货的提供者：自己 `skills/` 下的随包技能，rank 最低。 |
 | `@maota/tool-skill` | [`tool-skill`](tool-skill/README.zh.md) | `tool.skill` | 模型那一侧：`skill` 工具，按名字读一个正文并包好。 |
 
 提供者就是任何提供 `skill.*` 能力的包，所以注册表并不绑定这两个：想从别处读技能的部署加一个包，这一层不用动。`skill-filesystem` 与 `skill-bundled` 是默认 profile 挂载的两个。

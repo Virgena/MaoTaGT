@@ -8,6 +8,7 @@ import { resolveConfigPath, resolveKernelBin } from "@maota/app-boot";
 import { boot, type Chunk, type Event } from "@maota/host";
 
 import { parseArgs } from "./args.ts";
+import { ensureLocalConfig, reloadOnConfigChange } from "./config-watch.ts";
 import { runCronCommand } from "./cron.ts";
 import { runDoctorCommand } from "./doctor.ts";
 import { runJobsCommand } from "./jobs.ts";
@@ -91,10 +92,11 @@ if (parsed.kind === "doctor") {
 }
 
 const profile = parsed.profile ?? (parsed.kind === "serve" ? "serve" : "default");
-const config = await resolveConfigPath({ explicit: parsed.config, profile, root: packageRoot }).catch((error: unknown) => {
+let config = await resolveConfigPath({ explicit: parsed.config, profile, root: packageRoot }).catch((error: unknown) => {
   console.error(error instanceof Error ? error.message : String(error));
   return process.exit(2);
 });
+if (parsed.kind !== "check") config = ensureLocalConfig(config);
 if (!existsSync(config)) {
   console.error(`config file not found: ${config}`);
   process.exit(2);
@@ -127,6 +129,8 @@ const kernel = await boot(config, {
 });
 
 restartOnSourceChange(kernel);
+const stopConfigWatch = reloadOnConfigChange(kernel, config);
+process.on("exit", () => stopConfigWatch());
 
 kernel.on(["agent.subagent.*"], (event) => {
   const payload = event.payload as { parent_session_id?: string } | null;

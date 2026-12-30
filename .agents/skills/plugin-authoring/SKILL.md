@@ -138,7 +138,10 @@ Slots are `composer.card` (single), `composer.tools` (list, the `+` button is
 `skill-picker`) and `composer.actions` (list: `git`, `context`, `send`). Lower
 `priority` wins; an entry with the same id replaces that cell, and a failing
 entry falls back to the official occupant. The full contract is in
-`docs/user/plugins.md`.
+`docs/user/plugins.md`. Interface contributions must follow the `maota-ui`
+skill: neutral translucent surfaces, no gradients or divider lines, monochrome
+controls, shared `--mt-*` / `--ui-*` variables and `mao-*` elements, and the
+same contrast and focus rules as the official UI.
 
 ## Hot lifecycle and overrides
 

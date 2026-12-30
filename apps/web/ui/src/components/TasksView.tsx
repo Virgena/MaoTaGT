@@ -1,9 +1,11 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import { describe } from "../lib/errors.ts";
 import { getLang, useT, type MessageKey } from "../lib/i18n.ts";
-import { useMaoInput } from "../lib/maoEvents.ts";
+import { useMaoEvents } from "../lib/maoEvents.ts";
 import { call } from "../lib/rpc.ts";
+import { Popover } from "./Popover.tsx";
+import { ScheduleDialog, type ScheduleDraft } from "./ScheduleDialog.tsx";
 
 interface Job {
   id: string;
@@ -13,17 +15,30 @@ interface Job {
   progress?: string;
 }
 
+interface ScheduleSpec {
+  kind?: string;
+  time?: string;
+  timezone?: string;
+  weekdays?: number[];
+  expression?: string;
+  every_seconds?: number;
+  after_seconds?: number;
+  at?: string;
+}
+
 interface Schedule {
   id: string;
   title: string;
   mode: string;
+  prompt?: string;
+  spec?: ScheduleSpec;
   enabled: boolean;
   next_at: string | null;
   run_count: number;
   last_status?: string;
 }
 
-type Tone = "primary" | "secondary" | "success" | "warning" | "danger" | "info" | "neutral";
+type ScheduleFilter = "all" | "active" | "paused";
 
 const STATUS_KEYS: Record<string, MessageKey> = {
   running: "jobRunning",
@@ -40,20 +55,21 @@ const MODE_KEYS: Record<string, MessageKey> = {
   script: "modeScript",
 };
 
-function statusTone(status: string): Tone {
-  switch (status) {
-    case "running":
-      return "primary";
-    case "stopping":
-      return "warning";
-    case "completed":
-      return "success";
-    case "failed":
-      return "danger";
-    default:
-      return "neutral";
-  }
-}
+const FILTER_KEYS: Record<ScheduleFilter, MessageKey> = {
+  all: "scheduleFilterAll",
+  active: "scheduleFilterActive",
+  paused: "scheduleFilterPaused",
+};
+
+const WEEKDAY_KEYS: MessageKey[] = [
+  "weekdaySun",
+  "weekdayMon",
+  "weekdayTue",
+  "weekdayWed",
+  "weekdayThu",
+  "weekdayFri",
+  "weekdaySat",
+];
 
 function formatWhen(value: string | null): string | null {
   if (value === null) return null;
@@ -67,23 +83,44 @@ function formatWhen(value: string | null): string | null {
   }).format(timestamp);
 }
 
+function shortTime(value: string): string {
+  const match = /^(\d{1,2}):(\d{2})/.exec(value);
+  if (match === null) return value;
+  return `${String(Number(match[1])).padStart(2, "0")}:${match[2]}`;
+}
+
+function ScheduleSwitch({
+  checked,
+  label,
+  disabled,
+  onChange,
+}: {
+  checked: boolean;
+  label: string;
+  disabled: boolean;
+  onChange: (checked: boolean) => void;
+}) {
+  const ref = useRef<HTMLElement>(null);
+  useMaoEvents(ref, {
+    "mt-change": (event) => {
+      const detail = event.detail as { checked?: unknown } | null;
+      onChange(detail?.checked === true);
+    },
+  });
+  return <mao-switch ref={ref} size="sm" checked={checked} disabled={disabled} aria-label={label} />;
+}
+
 export function TasksView({ session }: { session: { id: string; cwd: string } | null }) {
   const t = useT();
   const [jobs, setJobs] = useState<Job[]>([]);
   const [schedules, setSchedules] = useState<Schedule[]>([]);
-  const [title, setTitle] = useState(() => t("defaultReminderTitle"));
-  const [prompt, setPrompt] = useState(() => t("defaultReminderPrompt"));
-  const [cron, setCron] = useState("0 9 * * *");
-  const [timezone, setTimezone] = useState("Asia/Shanghai");
+  const [filter, setFilter] = useState<ScheduleFilter>("all");
+  const [dialogOpen, setDialogOpen] = useState(false);
+  const [menu, setMenu] = useState<string | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
   const [loaded, setLoaded] = useState(false);
-  const formRef = useRef<HTMLDivElement>(null);
-  const titleRef = useMaoInput(setTitle);
-  const promptRef = useMaoInput(setPrompt);
-  const cronRef = useMaoInput(setCron);
-  const timezoneRef = useMaoInput(setTimezone);
 
   const refresh = useCallback(async (): Promise<void> => {
     try {
@@ -123,27 +160,24 @@ export function TasksView({ session }: { session: { id: string; cwd: string } | 
     }
   };
 
-  const create = async (): Promise<void> => {
-    if (session === null || busy !== null) return;
-    setBusy("create");
-    setActionError(null);
+  const createSchedule = async (draft: ScheduleDraft): Promise<string | null> => {
+    if (session === null) return t("reminderNeedsSession");
     try {
       await call("schedules.create", {
         session_id: session.id,
         cwd: session.cwd,
-        title,
+        title: draft.title,
         mode: "remind",
-        prompt,
+        prompt: draft.prompt,
         schedule_kind: "cron",
-        cron,
-        timezone,
+        cron: draft.cron,
+        timezone: draft.timezone,
         permission: "ask",
       });
       await refresh();
+      return null;
     } catch (failure) {
-      setActionError(describe(failure));
-    } finally {
-      setBusy(null);
+      return describe(failure);
     }
   };
 
@@ -152,68 +186,238 @@ export function TasksView({ session }: { session: { id: string; cwd: string } | 
     return key === undefined ? status : t(key);
   };
 
+  const repeatLabel = (spec: ScheduleSpec | undefined): string | null => {
+    if (spec === undefined) return null;
+    if (spec.kind === "daily" && spec.time !== undefined) {
+      return `${t("scheduleFrequencyDaily")} ${shortTime(spec.time)}`;
+    }
+    if (spec.kind === "weekly" && spec.time !== undefined) {
+      const days = (spec.weekdays ?? [])
+        .map((day) => t(WEEKDAY_KEYS[day] ?? "weekdayMon"))
+        .join(" ");
+      return [t("scheduleFrequencyWeekly"), days, shortTime(spec.time)].filter(Boolean).join(" ");
+    }
+    if (spec.kind === "cron" && spec.expression !== undefined) {
+      const fields = spec.expression.trim().split(/\s+/);
+      if (fields.length === 5) {
+        const [minute, hour, day, month, weekday] = fields;
+        if (
+          day === "*" &&
+          month === "*" &&
+          /^\d{1,2}$/.test(minute ?? "") &&
+          /^\d{1,2}$/.test(hour ?? "")
+        ) {
+          const clock = `${String(Number(hour)).padStart(2, "0")}:${String(Number(minute)).padStart(2, "0")}`;
+          if (weekday === "*") return `${t("scheduleFrequencyDaily")} ${clock}`;
+          if (weekday === "1-5") return `${t("scheduleFrequencyWeekdays")} ${clock}`;
+          if (/^[0-6]$/.test(weekday ?? "")) {
+            return `${t("scheduleFrequencyWeekly")} ${t(WEEKDAY_KEYS[Number(weekday)] ?? "weekdayMon")} ${clock}`;
+          }
+        }
+      }
+      return `${t("scheduleFrequencyCustom")} ${spec.expression}`;
+    }
+    if (spec.kind === "every" && spec.every_seconds !== undefined) {
+      return t("scheduleEvery", { n: spec.every_seconds });
+    }
+    if (spec.kind === "at" || spec.kind === "after") {
+      return t("scheduleOnce");
+    }
+    return null;
+  };
+
+  const filtered = useMemo(() => {
+    if (filter === "active") return schedules.filter((schedule) => schedule.enabled);
+    if (filter === "paused") return schedules.filter((schedule) => !schedule.enabled);
+    return schedules;
+  }, [filter, schedules]);
+
   const error = actionError ?? loadError;
-  const canCreate =
-    session !== null &&
-    busy === null &&
-    title.trim() !== "" &&
-    prompt.trim() !== "" &&
-    cron.trim() !== "" &&
-    timezone.trim() !== "";
 
   return (
     <div className="tasks-view sched-view">
-      <header className="tasks-head">
-        <div>
+      <div className="sched-shell">
+        <header className="sched-head">
           <h1>{t("schedules")}</h1>
-          <p>{t("schedulesDescription")}</p>
-        </div>
-      </header>
+          <button
+            type="button"
+            className="sched-new-button"
+            aria-haspopup="dialog"
+            onClick={() => setDialogOpen(true)}
+          >
+            <mao-icon name="plus" size={15} />
+            {t("scheduleNew")}
+          </button>
+        </header>
 
-      {error === null ? null : (
-        <mao-notice className="sched-notice" tone="danger" aria-live="assertive">
-          {error}
-        </mao-notice>
-      )}
+        {error === null ? null : (
+          <mao-notice className="sched-notice" tone="danger" aria-live="assertive">
+            {error}
+          </mao-notice>
+        )}
 
-      <section className="sched-section" aria-labelledby="sched-jobs-heading">
-        <div className="sched-section-head">
-          <h2 id="sched-jobs-heading">{t("backgroundJobs")}</h2>
-          {jobs.length === 0 ? null : <span className="sched-count">{jobs.length}</span>}
-        </div>
         {!loaded ? (
-          <div className="sched-card sched-loading" aria-hidden="true">
-            <mao-skeleton lines={2} animated />
+          <div className="sched-list" aria-hidden="true">
+            <div className="sched-skeleton">
+              <mao-skeleton lines={2} animated />
+            </div>
           </div>
-        ) : jobs.length === 0 ? (
-          <div className="sched-empty-card">
-            <mao-empty icon="terminal" title={t("noBackgroundJobs")} description={t("noBackgroundJobsHint")} />
+        ) : schedules.length === 0 ? (
+          <div className="sched-empty">
+            <mao-icon name="calendar-clock" size={26} className="sched-empty-icon" />
+            <h2>{t("scheduleEmptyTitle")}</h2>
+            <p>{t("scheduleEmptyHint")}</p>
+            <button
+              type="button"
+              className="sched-new-button"
+              aria-haspopup="dialog"
+              onClick={() => setDialogOpen(true)}
+            >
+              <mao-icon name="plus" size={15} />
+              {t("scheduleNewTask")}
+            </button>
           </div>
         ) : (
-          <div className="sched-list">
-            {jobs.map((job) => {
-              const key = `job:${job.id}`;
-              const stoppable = job.status === "running" || job.status === "stopping";
-              return (
-                <article key={job.id} className="sched-card">
-                  <div className="sched-card-main">
-                    <div className="sched-card-title">
-                      <span className="sched-card-name">{job.label || job.id}</span>
-                      <mao-badge tone={statusTone(job.status)}>{statusLabel(job.status)}</mao-badge>
+          <>
+            <div className="sched-tabs" role="group" aria-label={t("schedules")}>
+              {(Object.keys(FILTER_KEYS) as ScheduleFilter[]).map((key) => (
+                <button
+                  key={key}
+                  type="button"
+                  aria-pressed={filter === key}
+                  className={`sched-tab${filter === key ? " is-on" : ""}`}
+                  onClick={() => setFilter(key)}
+                >
+                  {t(FILTER_KEYS[key])}
+                </button>
+              ))}
+            </div>
+
+            {filtered.length === 0 ? (
+              <p className="sched-none">{t("scheduleNoneInFilter")}</p>
+            ) : (
+              <ul className="sched-list">
+                {filtered.map((schedule) => {
+                  const runKey = `run:${schedule.id}`;
+                  const toggleKey = `toggle:${schedule.id}`;
+                  const deleteKey = `delete:${schedule.id}`;
+                  const modeKey = MODE_KEYS[schedule.mode];
+                  const repeat = repeatLabel(schedule.spec);
+                  const next = formatWhen(schedule.next_at);
+                  const when =
+                    schedule.next_at === null
+                      ? t("scheduleEnded")
+                      : !schedule.enabled
+                        ? t("schedulePaused")
+                        : next === null
+                          ? t("scheduleEnded")
+                          : t("scheduleNext", { when: next });
+                  const meta: string[] = [];
+                  if (schedule.mode !== "remind" && modeKey !== undefined) meta.push(t(modeKey));
+                  if (repeat !== null) meta.push(repeat);
+                  meta.push(when);
+                  return (
+                    <li key={schedule.id} className="sched-row">
+                      <div className="sched-row-main">
+                        <span className="sched-row-title">{schedule.title || t("defaultReminderTitle")}</span>
+                        <span className="sched-row-meta">
+                          {meta.map((item, index) => (
+                            <span key={index} className="sched-meta-item">
+                              {index > 0 ? <span aria-hidden="true">·</span> : null}
+                              <span>{item}</span>
+                            </span>
+                          ))}
+                          {schedule.last_status === "failed" ? (
+                            <span className="sched-meta-item">
+                              <span aria-hidden="true">·</span>
+                              <span className="sched-row-failed">{t("scheduleLastFailed")}</span>
+                            </span>
+                          ) : null}
+                        </span>
+                      </div>
+                      <div className="sched-row-side">
+                        <ScheduleSwitch
+                          key={`${schedule.id}:${schedule.enabled ? "on" : "off"}:${busy === toggleKey ? "busy" : "idle"}`}
+                          checked={schedule.enabled}
+                          label={t("scheduleToggleLabel", { title: schedule.title || t("defaultReminderTitle") })}
+                          disabled={busy !== null}
+                          onChange={(checked) =>
+                            void act(toggleKey, () =>
+                              call("schedules.update", { id: schedule.id, enabled: checked }),
+                            )
+                          }
+                        />
+                        <Popover
+                          className="sched-row-more"
+                          title={t("more")}
+                          align="end"
+                          open={menu === schedule.id}
+                          disabled={busy !== null}
+                          onToggle={() => setMenu(menu === schedule.id ? null : schedule.id)}
+                          onClose={() => setMenu(null)}
+                          label={<mao-icon name="ellipsis" size={16} />}
+                        >
+                          <button
+                            type="button"
+                            className="option"
+                            disabled={busy !== null}
+                            onClick={() => {
+                              setMenu(null);
+                              void act(runKey, () => call("schedules.run", { id: schedule.id }));
+                            }}
+                          >
+                            <span className="option-text">
+                              <span className="option-name">{t("runNow")}</span>
+                            </span>
+                          </button>
+                          <button
+                            type="button"
+                            className="option is-danger"
+                            disabled={busy !== null}
+                            onClick={() => {
+                              setMenu(null);
+                              void act(deleteKey, () => call("schedules.delete", { id: schedule.id }));
+                            }}
+                          >
+                            <span className="option-text">
+                              <span className="option-name">{t("deleteSchedule")}</span>
+                            </span>
+                          </button>
+                        </Popover>
+                      </div>
+                    </li>
+                  );
+                })}
+              </ul>
+            )}
+          </>
+        )}
+
+        {jobs.length === 0 ? null : (
+          <section className="sched-jobs" aria-labelledby="sched-jobs-heading">
+            <h2 id="sched-jobs-heading">{t("backgroundJobs")}</h2>
+            <ul className="sched-list">
+              {jobs.map((job) => {
+                const key = `job:${job.id}`;
+                const stoppable = job.status === "running" || job.status === "stopping";
+                return (
+                  <li key={job.id} className="sched-row">
+                    <div className="sched-row-main">
+                      <span className="sched-row-title">{job.label || job.id}</span>
+                      <span className="sched-row-meta">
+                        <span>{statusLabel(job.status)}</span>
+                        {job.progress ? (
+                          <span className="sched-meta-item">
+                            <span aria-hidden="true">·</span>
+                            <span>{job.progress}</span>
+                          </span>
+                        ) : null}
+                      </span>
                     </div>
-                    <div className="sched-card-meta">
-                      {job.label ? <span className="sched-mono">{job.id}</span> : null}
-                      <span>{job.kind}</span>
-                      {job.progress ? <span>{job.progress}</span> : null}
-                    </div>
-                  </div>
-                  {stoppable ? (
-                    <div className="sched-card-actions">
-                      <mao-button
-                        color="danger"
-                        variant="bordered"
-                        size="sm"
-                        loading={busy === key}
+                    {stoppable ? (
+                      <button
+                        type="button"
+                        className="sched-text-button"
                         disabled={busy !== null}
                         onClick={() =>
                           void act(key, () =>
@@ -222,183 +426,23 @@ export function TasksView({ session }: { session: { id: string; cwd: string } | 
                         }
                       >
                         {t("stopJob")}
-                      </mao-button>
-                    </div>
-                  ) : null}
-                </article>
-              );
-            })}
-          </div>
+                      </button>
+                    ) : null}
+                  </li>
+                );
+              })}
+            </ul>
+          </section>
         )}
-      </section>
+      </div>
 
-      <section className="sched-section" aria-labelledby="sched-list-heading">
-        <div className="sched-section-head">
-          <h2 id="sched-list-heading">{t("scheduleList")}</h2>
-          {schedules.length === 0 ? null : <span className="sched-count">{schedules.length}</span>}
-        </div>
-        {!loaded ? (
-          <div className="sched-card sched-loading" aria-hidden="true">
-            <mao-skeleton lines={2} animated />
-          </div>
-        ) : schedules.length === 0 ? (
-          <div className="sched-empty-card">
-            <mao-empty icon="calendar-clock" title={t("noSchedules")} description={t("noSchedulesHint")} />
-          </div>
-        ) : (
-          <div className="sched-list">
-            {schedules.map((schedule) => {
-              const runKey = `run:${schedule.id}`;
-              const pauseKey = `pause:${schedule.id}`;
-              const deleteKey = `delete:${schedule.id}`;
-              const modeKey = MODE_KEYS[schedule.mode];
-              const next = formatWhen(schedule.next_at);
-              return (
-                <article key={schedule.id} className="sched-card">
-                  <div className="sched-card-main">
-                    <div className="sched-card-title">
-                      <span className="sched-card-name">{schedule.title}</span>
-                      <mao-badge tone={schedule.enabled ? "primary" : "neutral"}>
-                        {t(schedule.enabled ? "scheduleActive" : "schedulePaused")}
-                      </mao-badge>
-                    </div>
-                    <div className="sched-card-meta">
-                      <span>{modeKey === undefined ? schedule.mode : t(modeKey)}</span>
-                      <span className="sched-meta-item">
-                        <mao-icon name="clock" size={13} />
-                        {next === null ? t("scheduleEnded") : t("scheduleNext", { when: next })}
-                      </span>
-                      <span>{t("runCount", { n: schedule.run_count })}</span>
-                      {schedule.last_status ? (
-                        <mao-badge tone={statusTone(schedule.last_status)}>
-                          {t("lastRun", { status: statusLabel(schedule.last_status) })}
-                        </mao-badge>
-                      ) : null}
-                    </div>
-                  </div>
-                  <div className="sched-card-actions">
-                    <mao-button
-                      size="sm"
-                      variant="bordered"
-                      loading={busy === runKey}
-                      disabled={busy !== null}
-                      onClick={() => void act(runKey, () => call("schedules.run", { id: schedule.id }))}
-                    >
-                      <mao-icon name="play" size={13} />
-                      {t("runNow")}
-                    </mao-button>
-                    <mao-button
-                      size="sm"
-                      variant="bordered"
-                      loading={busy === pauseKey}
-                      disabled={busy !== null}
-                      onClick={() =>
-                        void act(pauseKey, () =>
-                          call("schedules.update", { id: schedule.id, enabled: !schedule.enabled }),
-                        )
-                      }
-                    >
-                      <mao-icon name={schedule.enabled ? "pause" : "play"} size={13} />
-                      {t(schedule.enabled ? "pauseSchedule" : "resumeSchedule")}
-                    </mao-button>
-                    <mao-button
-                      color="danger"
-                      variant="bordered"
-                      size="sm"
-                      loading={busy === deleteKey}
-                      disabled={busy !== null}
-                      onClick={() => void act(deleteKey, () => call("schedules.delete", { id: schedule.id }))}
-                    >
-                      <mao-icon name="trash-2" size={13} />
-                      {t("deleteSchedule")}
-                    </mao-button>
-                  </div>
-                </article>
-              );
-            })}
-          </div>
-        )}
-      </section>
-
-      <section className="sched-section" aria-labelledby="sched-new-heading">
-        <div className="sched-section-head">
-          <h2 id="sched-new-heading">{t("newReminder")}</h2>
-        </div>
-        <div className="sched-form-card" ref={formRef}>
-          <div className="sched-form-grid">
-            <mao-text-field
-              ref={titleRef}
-              label={t("reminderTitle")}
-              value={title}
-              disabled={session === null}
-              onKeyDown={(event) => {
-                if (event.key === "Enter") {
-                  event.preventDefault();
-                  void create();
-                }
-              }}
-            />
-            <mao-text-area
-              ref={promptRef}
-              label={t("reminderPrompt")}
-              rows={4}
-              value={prompt}
-              disabled={session === null}
-              onKeyDown={(event) => {
-                if (event.key === "Enter" && (event.ctrlKey || event.metaKey)) {
-                  event.preventDefault();
-                  void create();
-                }
-              }}
-            />
-            <div className="sched-form-row">
-              <mao-text-field
-                ref={cronRef}
-                className="sched-cron"
-                label={t("cronExpression")}
-                hint={t("cronHint")}
-                value={cron}
-                disabled={session === null}
-                onKeyDown={(event) => {
-                  if (event.key === "Enter") {
-                    event.preventDefault();
-                    void create();
-                  }
-                }}
-              />
-              <mao-text-field
-                ref={timezoneRef}
-                label={t("timezoneLabel")}
-                hint={t("timezoneHint")}
-                value={timezone}
-                disabled={session === null}
-                onKeyDown={(event) => {
-                  if (event.key === "Enter") {
-                    event.preventDefault();
-                    void create();
-                  }
-                }}
-              />
-            </div>
-          </div>
-          <div className="sched-form-foot">
-            <span className="sched-form-note">
-              <mao-icon name="info" size={14} />
-              {session === null ? t("reminderNeedsSession") : t("reminderNote")}
-            </span>
-            {session === null ? null : (
-              <mao-button
-                color="primary"
-                loading={busy === "create"}
-                disabled={!canCreate}
-                onClick={() => void create()}
-              >
-                {t("createReminder")}
-              </mao-button>
-            )}
-          </div>
-        </div>
-      </section>
+      {dialogOpen ? (
+        <ScheduleDialog
+          sessionReady={session !== null}
+          onClose={() => setDialogOpen(false)}
+          onCreate={createSchedule}
+        />
+      ) : null}
     </div>
   );
 }

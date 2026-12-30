@@ -55,6 +55,19 @@ function withToken(path: string): string {
   return `${path}${path.includes("?") ? "&" : "?"}token=${encodeURIComponent(token)}`;
 }
 
+export function openExternal(url: string): void {
+  const scope = globalThis as unknown as {
+    runtime?: { Browser?: { OpenURL?: (target: string) => void } };
+    open?: (target: string, name?: string, features?: string) => unknown;
+  };
+  const browser = scope.runtime?.Browser;
+  if (typeof browser?.OpenURL === "function") {
+    browser.OpenURL(url);
+    return;
+  }
+  scope.open?.(url, "_blank", "noopener,noreferrer");
+}
+
 export async function call<T>(method: string, params: Record<string, unknown> = {}): Promise<T> {
   const desktop = desktopBridge();
   if (desktop !== null) {
@@ -80,6 +93,21 @@ export async function call<T>(method: string, params: Record<string, unknown> = 
 
 interface DesktopBridge {
   Rpc(method: string, params: string): Promise<string>;
+  Update?: () => Promise<unknown>;
+}
+
+export function canUpdateInPlace(): boolean {
+  return typeof desktopBridge()?.Update === "function";
+}
+
+export async function updateInPlace(): Promise<void> {
+  const bridge = desktopBridge();
+  if (typeof bridge?.Update !== "function") throw new Error("the updater is not available");
+  try {
+    await bridge.Update();
+  } catch (error) {
+    throw error instanceof Error ? error : new Error(String(error));
+  }
 }
 
 interface DesktopRuntime {

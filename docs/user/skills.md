@@ -37,7 +37,7 @@ Roots are scanned by rank, and a lower rank wins a duplicate name.
 | 100 | `<project root>/.agents/skills` | `project` |
 | 300 | each directory in the `skill-filesystem` `dirs` config | `custom` |
 | 400 | `$MAOTA_HOME/skills` (default `~/.maota/skills`) | `user` |
-| 600 | the six shipped inside `@maota/skill-bundled` | `bundled` |
+| 600 | the skills shipped inside `@maota/skill-bundled` | `bundled` |
 
 The project root is the nearest ancestor holding `.git`, so a session opened in a subdirectory still finds what the repository publishes. Two shapes are read: a folder `<name>/SKILL.md`, and a flat file `<name>.md`. A folder may sit up to three levels below the root, so a grouping folder works. A skill's own `references/`, `scripts/` and `assets/` are never skills of their own.
 

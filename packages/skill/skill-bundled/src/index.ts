@@ -43,7 +43,7 @@ export const definition: Definition = {
     const ctx = { channel: { log: (): void => {} } } as never;
     const scanned = scanSkillRoot({ dir: skillsDir(), rank: BUNDLED_RANK, source: "bundled" });
     const names = scanned.candidates.map((candidate: SkillCandidate) => candidate.name);
-    const wanted = ["code-review", "commit-and-pr", "debug-repro", "user-plugin-authoring"];
+    const wanted = ["code-review", "commit-and-pr", "debug-repro", "maota-ui", "user-plugin-authoring"];
     if (names.join(",") !== wanted.join(",")) problems.push(`bundled skills are ${names.join(",") || "(none)"}`);
     for (const candidate of scanned.candidates) {
       if (candidate.description.trim() === "") problems.push(`${candidate.name} has no description`);

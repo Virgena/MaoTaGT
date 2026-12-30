@@ -11,6 +11,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"sync"
+	"syscall"
 	"time"
 
 	"github.com/wailsapp/wails/v2"
@@ -58,6 +59,29 @@ func (a *App) Rpc(method string, params string) (string, error) {
 		return "", fmt.Errorf("MaoTa is not ready")
 	}
 	return a.launcher.rpc(method, params)
+}
+
+func (a *App) Update() error {
+	exe, err := os.Executable()
+	if err != nil {
+		return fmt.Errorf("无法定位应用目录：%v", err)
+	}
+	dir := filepath.Dir(exe)
+	updater := filepath.Join(dir, "MaoTaGT.update.exe")
+	if _, err := os.Stat(updater); err != nil {
+		return fmt.Errorf("未找到更新器 MaoTaGT.update.exe")
+	}
+	cmd := exec.Command(updater, "-I", "-D", dir)
+	cmd.Dir = dir
+	cmd.SysProcAttr = &syscall.SysProcAttr{CreationFlags: 0x00000008 | 0x00000200}
+	if err := cmd.Start(); err != nil {
+		return fmt.Errorf("启动更新器失败：%v", err)
+	}
+	go func() {
+		_ = cmd.Wait()
+	}()
+	time.AfterFunc(600*time.Millisecond, a.quit)
+	return nil
 }
 
 func pickReply(path *string, native bool) string {

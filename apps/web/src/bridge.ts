@@ -119,6 +119,20 @@ export function createBridge(channel: Channel, capabilities: Record<string, unkn
     for (const listener of listeners) listener(event);
   };
 
+  /// The capability table belongs to the wiring, which is filled at start.
+  /// Replacing its contents in place keeps the page's `app.info` view current
+  /// when a plugin is hot-unloaded or hot-enabled.
+  const applyCapabilities = (next: unknown): void => {
+    if (typeof next !== "object" || next === null || Array.isArray(next)) return;
+    const source = next as Record<string, unknown>;
+    for (const key of Object.keys(capabilities)) delete capabilities[key];
+    for (const [key, value] of Object.entries(source)) {
+      if (typeof value === "object" && value !== null && typeof (value as { plugin?: unknown }).plugin === "string") {
+        capabilities[key] = value;
+      }
+    }
+  };
+
   /// The two permission topics become the two events the page understands. A
   /// page that missed one rebuilds from `permission.pending`, so a lost event
   /// only costs a repaint.
@@ -613,9 +627,15 @@ export function createBridge(channel: Channel, capabilities: Record<string, unkn
     async open(): Promise<void> {
       try {
         subscription = await channel.subscribe(
-          ["permission.requested", "permission.settled", "agent.subagent.*", "agent.compact.*", "jobs.registered", "jobs.progress", "jobs.settled", "jobs.removed", "agent.turn.*", "session.saved", "settings.changed", "workspace.changed", "kernel.host.status", "kernel.capabilities.changed", "kernel.plugin.started", "kernel.plugin.stopped", "kernel.plugin.fallback", "kernel.plugin.rolled_back", "kernel.plugin.blocked", "kernel.plugin.degraded", "kernel.plugin.conflict"],
+          ["permission.requested", "permission.settled", "agent.subagent.*", "agent.compact.*", "jobs.registered", "jobs.progress", "jobs.settled", "jobs.removed", "agent.turn.*", "session.saved", "settings.changed", "workspace.changed", "kernel.config.reloaded", "kernel.host.status", "kernel.capabilities.changed", "kernel.plugin.started", "kernel.plugin.stopped", "kernel.plugin.fallback", "kernel.plugin.rolled_back", "kernel.plugin.blocked", "kernel.plugin.degraded", "kernel.plugin.conflict"],
           (topic, _seq, payload) => {
-            if (topic.startsWith("kernel.plugin.") || topic === "kernel.capabilities.changed") {
+            if (topic === "kernel.capabilities.changed") {
+              const changed = (payload ?? {}) as { capabilities?: unknown };
+              applyCapabilities(changed.capabilities);
+              emit({ event: "ui.changed" });
+              return;
+            }
+            if (topic.startsWith("kernel.plugin.") || topic === "kernel.config.reloaded") {
               emit({ event: "ui.changed" });
               return;
             }

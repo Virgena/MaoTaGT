@@ -48,7 +48,7 @@ Each profile writes its own `$MAOTA_HOME/profiles/<name>/blmoadll.toml`, one row
 | `@maota/settings` | [`settings/settings`](settings/settings/) | `settings` | Host-owned locale and theme preferences. |
 | `@maota/workspace` | [`workspace/workspace`](workspace/workspace/) | `workspace` | Workspace registrations and the global session pin and archive sets. |
 | `@maota/skill` | [`skill/skill`](skill/skill/) | `skill` | The registry a turn lists skills through, loads one with, and renders a catalog from. |
-| `@maota/skill-bundled` | [`skill/skill-bundled`](skill/skill-bundled/) | `skill.bundled` | The six skills that ship with the repository. |
+| `@maota/skill-bundled` | [`skill/skill-bundled`](skill/skill-bundled/) | `skill.bundled` | The skills that ship with the repository. |
 | `@maota/skill-filesystem` | [`skill/skill-filesystem`](skill/skill-filesystem/) | `skill.filesystem` | Skills read from the local roots. |
 | `@maota/tool-fs` | [`fs/tool-fs`](fs/tool-fs/) | `tool.read`, `tool.write`, `tool.edit` | The tools the model reads, writes and edits files through. |
 | `@maota/tool-fs-search` | [`fs/tool-fs-search`](fs/tool-fs-search/) | `tool.glob`, `tool.grep` | The tools that find files by path pattern and lines by regular expression. |

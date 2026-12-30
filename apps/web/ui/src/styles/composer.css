@@ -57,7 +57,7 @@
 
 .model-reason-row:hover,
 .model-reason-back:hover {
-  background: var(--mt-surface-2);
+  background: var(--ui-hover);
 }
 
 .model-reason-value {
@@ -100,14 +100,20 @@
 }
 
 .composer-card {
-  border: 1px solid var(--mt-border);
+  border: 0;
   border-radius: var(--mt-radius-xl);
-  background: var(--mt-surface-1);
-  transition: border-color var(--mt-dur-fast) var(--mt-ease);
+  background: var(--ui-card-bg);
+  box-shadow: var(--ui-card-shadow);
+  transition: box-shadow var(--mt-dur-fast) var(--mt-ease);
 }
 
 .composer-card:focus-within {
-  border-color: var(--mt-primary);
+  box-shadow: var(--ui-card-shadow-lift), 0 0 0 2px color-mix(in srgb, var(--mt-primary) 38%, transparent);
+}
+
+.chat-hello .composer-card {
+  background: var(--ui-card-bg-lift);
+  box-shadow: var(--ui-card-shadow-lift);
 }
 
 .composer-editor {
@@ -274,12 +280,12 @@
 }
 
 .model-menu-row:hover {
-  background: var(--mt-surface-2);
+  background: var(--ui-hover);
 }
 
 .model-menu-row.is-on {
   border-color: var(--mt-primary);
-  background: var(--mt-surface-2);
+  background: var(--ui-active);
 }
 
 .model-menu-row:focus-visible {
@@ -364,7 +370,7 @@
 }
 
 .model-detail-back:hover {
-  background: var(--mt-surface-2);
+  background: var(--ui-hover);
 }
 
 .model-detail-label {
@@ -410,3 +416,4 @@
   height: 12px;
   background: var(--mt-border);
 }
+

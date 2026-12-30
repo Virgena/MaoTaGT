@@ -52,6 +52,17 @@ function hostEntry(): string {
   return createRequire(import.meta.url).resolve("@maota/plugin-host");
 }
 
+/// The plugins this Runtime starts may describe their profile and the
+/// installation they resolved from; neither carries any config value.
+function pluginEnv(): NodeJS.ProcessEnv {
+  return {
+    ...process.env,
+    MAOTA_PROFILE_DIR: profileDirectory,
+    MAOTA_PROFILE: profileName,
+    MAOTA_INSTALL_ANCHOR: installDirectory,
+  };
+}
+
 const limits = limitsFrom(configPath);
 const enabled = rows.filter((row) => !row.disabled).length;
 
@@ -69,7 +80,7 @@ process.on("exit", () => {
 const trunk = Trunk.start();
 trunk.send("$/runtime/ready", { v: 1 });
 
-let host = PluginProcess.start(hostEntry(), process.env);
+let host = PluginProcess.start(hostEntry(), pluginEnv());
 const registry = new Registry(rows, host, trunk);
 let exiting = false;
 let stopping = false;
@@ -146,7 +157,7 @@ async function recover(code: number | null): Promise<void> {
     `runtime: the plugin process exited (code ${String(code)}); restarting it\n`,
   );
   try {
-    host = PluginProcess.start(hostEntry(), process.env);
+    host = PluginProcess.start(hostEntry(), pluginEnv());
     registry.rebind(host);
     wire(host);
     await serial(() => registry.boot());

@@ -252,10 +252,11 @@ export function App() {
   const onHostEvent = useCallback((event: HostEvent): void => {
     if (event.event === "ui.changed") {
       void syncUiPlugins({ force: true });
+      void loadInfo();
       return;
     }
     handleEvent(event);
-  }, [handleEvent]);
+  }, [handleEvent, loadInfo]);
   const reconnect = useCallback((): void => {
     // The stream came back after a drop: the extension host is what dropped, so
     // the page says so until the replay status arrives with the truth.
@@ -611,6 +612,11 @@ export function App() {
         onCancel={() => void cancel()}
         onContinue={() => void continueTurn()}
         continuing={continuing === active?.id}
+        onOpenSettings={(pluginId) => {
+          setPalette(false);
+          setSettingsSection(`plugin-${pluginId}`);
+          setSettingsOpen(true);
+        }}
       />
       <SettingsView
         open={settingsOpen}
@@ -618,6 +624,7 @@ export function App() {
         info={info}
         theme={theme}
         locale={language}
+        localeSetting={settings.locale}
         trace={trace}
         onTheme={(next) => void updateSettings({ theme: next })}
         onLanguage={(next) => void updateSettings({ locale: next })}

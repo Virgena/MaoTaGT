@@ -71,7 +71,7 @@ export function ChatView({
 
   return (
     <main className="chat">
-      {session === null ? null : (
+      {session === null || idle ? null : (
         <header className="chat-head">
           <div className="chat-title-group">
             <span className="chat-title">{title}</span>

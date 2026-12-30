@@ -20,7 +20,7 @@ export function Popover({
   title: string;
   className?: string;
   panelClassName?: string;
-  align?: "start" | "end";
+  align?: "start" | "end" | "center";
   placement?: "auto" | "up" | "down";
   portalPlacement?: "side" | "below";
   open: boolean;
@@ -100,7 +100,12 @@ export function Popover({
         const top = anchor.bottom + 6 + panelBox.height <= window.innerHeight - gap
           ? anchor.bottom + 6
           : Math.max(gap, anchor.top - panelBox.height - 6);
-        const rawLeft = align === "end" ? anchor.right - panelBox.width : anchor.left;
+        const rawLeft =
+          align === "end"
+            ? anchor.right - panelBox.width
+            : align === "center"
+              ? anchor.left + anchor.width / 2 - panelBox.width / 2
+              : anchor.left;
         const left = Math.max(gap, Math.min(rawLeft, window.innerWidth - panelBox.width - gap));
         setPosition({ top, left });
         return;

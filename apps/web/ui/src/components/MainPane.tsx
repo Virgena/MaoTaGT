@@ -53,6 +53,7 @@ export function MainPane({
   onCancel,
   onContinue,
   continuing,
+  onOpenSettings,
 }: {
   page: "chat" | "plugins" | "tasks" | "scheduled";
   info: AppInfo | null;
@@ -90,6 +91,7 @@ export function MainPane({
   onCancel: () => void;
   onContinue?: () => void;
   continuing?: boolean;
+  onOpenSettings?: (pluginId: string) => void;
 }) {
   const t = useT();
   const title = maskTextSecrets(sessions.find((item) => item.id === active?.id)?.title || t("newChat"));
@@ -117,7 +119,7 @@ export function MainPane({
       ) : page === "scheduled" ? (
         <TasksView session={active} />
       ) : page === "plugins" ? (
-        <PluginsView info={info} />
+        <PluginsView info={info} cwd={project} onOpenSettings={onOpenSettings} />
       ) : (
         <ChatView
           info={info}

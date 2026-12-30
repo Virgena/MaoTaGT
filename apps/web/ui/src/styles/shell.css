@@ -1,3 +1,42 @@
+:root {
+  --ui-bg: #eef0f3;
+  --ui-tint: #ffffff;
+  --ui-glass-sidebar: color-mix(in srgb, var(--ui-tint) 68%, transparent);
+  --ui-glass-bar: color-mix(in srgb, var(--ui-tint) 56%, transparent);
+  --ui-glass-panel: color-mix(in srgb, var(--ui-tint) 74%, transparent);
+  --ui-card-bg: color-mix(in srgb, var(--ui-tint) 76%, transparent);
+  --ui-card-bg-lift: color-mix(in srgb, var(--ui-tint) 66%, transparent);
+  --ui-glass-border: color-mix(in srgb, var(--mt-border-strong) 62%, transparent);
+  --ui-hover: color-mix(in srgb, var(--mt-text) 5%, transparent);
+  --ui-active: color-mix(in srgb, var(--mt-text) 9%, transparent);
+  --ui-raised: #ffffff;
+  --ui-selected: color-mix(in srgb, var(--mt-primary) 10%, transparent);
+  --ui-bar-height: 44px;
+  --ui-highlight: rgb(255 255 255 / 0.55);
+  --ui-shell-shadow: 2px 0 22px rgb(10 12 15 / 0.07);
+  --ui-bar-shadow: 0 1px 14px rgb(10 12 15 / 0.06);
+  --ui-card-shadow: 0 8px 24px rgb(10 12 15 / 0.07);
+  --ui-card-shadow-lift: 0 16px 40px rgb(10 12 15 / 0.1);
+}
+
+:root[data-theme="dark"] {
+  --ui-bg: #16181c;
+  --ui-tint: color-mix(in srgb, #ffffff 10%, var(--mt-surface-2) 90%);
+  --ui-glass-sidebar: color-mix(in srgb, var(--ui-tint) 72%, transparent);
+  --ui-glass-bar: color-mix(in srgb, var(--ui-tint) 58%, transparent);
+  --ui-glass-panel: color-mix(in srgb, var(--ui-tint) 76%, transparent);
+  --ui-card-bg: color-mix(in srgb, var(--ui-tint) 80%, transparent);
+  --ui-card-bg-lift: color-mix(in srgb, var(--ui-tint) 74%, transparent);
+  --ui-hover: color-mix(in srgb, #ffffff 6%, transparent);
+  --ui-active: color-mix(in srgb, #ffffff 11%, transparent);
+  --ui-raised: color-mix(in srgb, #ffffff 12%, transparent);
+  --ui-highlight: rgb(255 255 255 / 0.1);
+  --ui-shell-shadow: 2px 0 24px rgb(0 0 0 / 0.3);
+  --ui-bar-shadow: 0 1px 16px rgb(0 0 0 / 0.25);
+  --ui-card-shadow: 0 8px 24px rgb(0 0 0 / 0.24);
+  --ui-card-shadow-lift: 0 16px 44px rgb(0 0 0 / 0.32);
+}
+
 * {
   box-sizing: border-box;
 }
@@ -5,7 +44,7 @@
 body {
   margin: 0;
   height: 100vh;
-  background: var(--mt-bg);
+  background: var(--ui-bg);
   color: var(--mt-text);
   font-family: var(--mt-font);
   font-size: 14px;
@@ -56,12 +95,16 @@ body {
 .sidebar {
   --side-row-height: 32px;
   --side-radius: 6px;
+  position: relative;
+  z-index: 1;
   display: flex;
   flex-direction: column;
   padding: var(--mt-space-2) var(--mt-space-2) var(--mt-space-3);
   overflow: hidden;
-  background: var(--mt-surface-1);
-  border-right: 1px solid var(--mt-border);
+  background: var(--ui-glass-sidebar);
+  -webkit-backdrop-filter: blur(20px) saturate(1.4);
+  backdrop-filter: blur(20px) saturate(1.4);
+  box-shadow: var(--ui-shell-shadow);
 }
 
 .side-brand {
@@ -108,7 +151,7 @@ body {
 
 .side-row:hover,
 .side-item:hover {
-  background: var(--mt-surface-2);
+  background: var(--ui-hover);
 }
 
 .side-row:focus-visible,
@@ -127,7 +170,7 @@ body {
 }
 
 .side-item.is-on {
-  background: var(--mt-surface-2);
+  background: var(--ui-active);
   color: var(--mt-text);
   font-weight: 400;
 }
@@ -236,7 +279,7 @@ body {
 .side-section-acts .popover-trigger:hover,
 .side-section-acts .popover-trigger[aria-expanded="true"],
 .side-section-acts .side-icon:hover {
-  background: var(--mt-surface-2);
+  background: var(--ui-hover);
   color: var(--mt-text);
 }
 
@@ -257,7 +300,7 @@ body {
 }
 
 .side-icon:hover {
-  background: var(--mt-surface-2);
+  background: var(--ui-hover);
   color: var(--mt-text);
 }
 
@@ -355,7 +398,7 @@ body {
 
 .side-acts .popover-trigger:hover,
 .side-acts .popover-trigger[aria-expanded="true"] {
-  background: var(--mt-surface-2);
+  background: var(--ui-hover);
   color: var(--mt-text);
 }
 
@@ -429,7 +472,7 @@ body {
 }
 
 .side-more-row:hover {
-  background: var(--mt-surface-2);
+  background: var(--ui-hover);
   color: var(--mt-text);
 }
 
@@ -508,9 +551,12 @@ body {
   cursor: pointer;
 }
 
-.side-menu-row:hover,
+.side-menu-row:hover {
+  background: var(--ui-hover);
+}
+
 .side-menu-row.is-on {
-  background: var(--mt-surface-2);
+  background: var(--ui-active);
 }
 
 .side-menu-row:focus-visible {
@@ -550,7 +596,7 @@ body {
 
 .task-filter-popover .popover-trigger:hover,
 .task-filter-popover .popover-trigger[aria-expanded="true"] {
-  background: var(--mt-surface-2);
+  background: var(--ui-hover);
   color: var(--mt-text);
 }
 
@@ -576,9 +622,12 @@ body {
   cursor: pointer;
 }
 
-.task-filter-row:hover,
+.task-filter-row:hover {
+  background: var(--ui-hover);
+}
+
 .task-filter-row.is-on {
-  background: var(--mt-surface-2);
+  background: var(--ui-active);
 }
 
 .task-filter-value {

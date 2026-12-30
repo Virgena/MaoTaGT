@@ -32,6 +32,45 @@ export interface AppInfo {
   i18n: HostCatalog | null;
 }
 
+export interface PluginConfigFieldView {
+  key: string;
+  secret: boolean;
+  hasValue: boolean;
+  overridden: boolean;
+  value: unknown;
+}
+
+export interface PluginInfoView {
+  id: string;
+  package: string;
+  version: string;
+  description: string;
+  author: string | null;
+  homepage: string | null;
+  repository: string | null;
+  license: string | null;
+  bundle: string | null;
+  official: boolean;
+  disabled: boolean;
+  config: PluginConfigFieldView[];
+}
+
+export interface ReleaseEntry {  version: string;
+  name: string;
+  published_at: string;
+  url: string;
+  notes: string;
+  prerelease: boolean;
+}
+
+export interface AppUpdates {
+  current: string;
+  latest: ReleaseEntry | null;
+  releases: ReleaseEntry[];
+  releases_url: string;
+  update_available: boolean;
+}
+
 export interface ModelRoute {
   provider: string;
   model: string;

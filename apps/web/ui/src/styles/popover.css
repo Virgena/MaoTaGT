@@ -47,9 +47,11 @@
   padding: var(--mt-space-2);
   overflow-y: auto;
   overscroll-behavior: contain;
-  border: 1px solid var(--mt-border);
+  border: 0;
   border-radius: var(--mt-radius-xl);
-  background: var(--mt-surface-1);
+  background: var(--ui-glass-panel);
+  -webkit-backdrop-filter: blur(24px) saturate(1.4);
+  backdrop-filter: blur(24px) saturate(1.4);
   box-shadow: var(--mt-shadow-overlay);
 }
 
@@ -96,7 +98,7 @@
 }
 
 .option:hover {
-  background: var(--mt-surface-2);
+  background: var(--ui-hover);
 }
 
 .option:focus-visible {

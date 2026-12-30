@@ -16,6 +16,7 @@
     "check": "tsc -p tsconfig.json"
   },
   "dependencies": {
+    "@maota/app-boot": "workspace:*",
     "@maota/i18n-protocol": "workspace:*",
     "@maota/plugin-kit": "workspace:*",
     "@maota/skill": "workspace:*",
@@ -23,7 +24,8 @@
     "marked": "^16",
     "maotaui": "0.4.0",
     "react": "^19",
-    "react-dom": "^19"
+    "react-dom": "^19",
+    "smol-toml": "^1.4.2"
   },
   "devDependencies": {
     "@maota/host": "workspace:*",

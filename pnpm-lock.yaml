@@ -112,6 +112,9 @@ importers:
 
   apps/web:
     dependencies:
+      '@maota/app-boot':
+        specifier: workspace:*
+        version: link:../../packages/boot/app-boot
       '@maota/i18n-protocol':
         specifier: workspace:*
         version: link:../../i18n/i18n-protocol
@@ -136,6 +139,9 @@ importers:
       react-dom:
         specifier: ^19
         version: 19.3.0(react@19.3.0)
+      smol-toml:
+        specifier: ^1.4.2
+        version: 1.9.0
     devDependencies:
       '@maota/host':
         specifier: workspace:*
@@ -623,6 +629,12 @@ importers:
         version: link:../../plugin-kit
 
   packages/todo/tool-todo:
+    dependencies:
+      '@maota/plugin-kit':
+        specifier: workspace:*
+        version: link:../../plugin-kit
+
+  packages/web-search/web-search:
     dependencies:
       '@maota/plugin-kit':
         specifier: workspace:*

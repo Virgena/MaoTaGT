@@ -1,5 +1,6 @@
 @import "./shell.css";
 @import "./tasks.css";
+@import "./plugins.css";
 @import "./schedule.css";
 @import "./chat.css";
 @import "./trace.css";
@@ -19,3 +20,14 @@
 @import "./context.css";
 @import "./responsive.css";
 @import "./models.css";
+
+@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  .sidebar,
+  .chat-head,
+  .popover-panel,
+  .palette,
+  .settings-dialog,
+  .sched-dialog {
+    background: var(--mt-surface-1);
+  }
+}

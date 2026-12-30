@@ -110,7 +110,7 @@ This package is the one that both is a plugin and is imported: the three sibling
 ## Further exploration
 
 - [skill-filesystem](../skill-filesystem/README.md): the provider that reads the local roots.
-- [skill-bundled](../skill-bundled/README.md): the provider that ships six skills.
+- [skill-bundled](../skill-bundled/README.md): the provider that ships bundled skills.
 - [tool-skill](../tool-skill/README.md): the tool the model loads a body through.
 - [skills](../../../docs/user/skills.md): the two levels and the frontmatter contract, from the user's side.
 - [plugin-kit](../../plugin-kit/README.md): `isPluginEntry`, the tool schemas and the glob matcher this package reuses.
