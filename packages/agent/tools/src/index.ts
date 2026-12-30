@@ -29,6 +29,7 @@ function defaultSpillDir(): string {
 }
 
 let settings = { ...DEFAULTS, spill_dir: defaultSpillDir() };
+let spillSeq = 0;
 let tools = new Map<string, ToolRoute>();
 let routes: Record<string, Route> = {};
 let watch: { channel: Channel; id: string } | undefined;
@@ -71,7 +72,7 @@ function sweepSpill(): void {
     }
   }
   let total = kept.reduce((sum, file) => sum + file.size, 0);
-  kept.sort((left, right) => left.at - right.at);
+  kept.sort((left, right) => left.at - right.at || (left.path < right.path ? -1 : left.path > right.path ? 1 : 0));
   for (const file of kept) {
     if (total <= settings.spill_max_bytes) break;
     rmSync(file.path, { force: true });
@@ -94,7 +95,8 @@ function sync(capabilities: Record<string, Route>): void {
 function spill(text: string, budget: number): { spilled: true; path: string; chars: number; preview: string } {
   mkdirSync(settings.spill_dir, { recursive: true, mode: 0o700 });
   sweepSpill();
-  const path = join(settings.spill_dir, `${randomUUID()}.txt`);
+  const stamp = `${Date.now().toString(36).padStart(9, "0")}-${(spillSeq++).toString(36).padStart(4, "0")}`;
+  const path = join(settings.spill_dir, `${stamp}-${randomUUID()}.txt`);
   writeFileSync(path, text, { flag: "wx", mode: 0o600 });
   return {
     spilled: true,
